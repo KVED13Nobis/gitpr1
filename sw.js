@@ -3,7 +3,7 @@
    статика — кэш с фоновым обновлением. Все данные пользователя живут в
    localStorage, поэтому приложение полностью работает офлайн. */
 
-const CACHE = 'ocenim-v1.0.0';
+const CACHE = 'ocenim-v1.1.0';
 
 const ASSETS = [
   './',
@@ -39,13 +39,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Навигация: пробуем сеть, при офлайне отдаём оболочку из кэша
+  // Навигация: пробуем сеть, при офлайне отдаём оболочку из кэша.
+  // Обновляем кэш оболочки ТОЛЬКО для корня приложения — иначе переход,
+  // например, на /docs/ANALYSIS.md подменил бы офлайн-версию приложения.
   if (req.mode === 'navigate') {
+    const appRoot = new URL('./', self.location.href).pathname;
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
+          const path = url.pathname;
+          if (res.ok && (path === appRoot || path === appRoot + 'index.html')) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
+          }
           return res;
         })
         .catch(() =>

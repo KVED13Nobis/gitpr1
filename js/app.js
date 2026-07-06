@@ -7,7 +7,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.1.0';
 
   /* ---------- Справочники ---------- */
 
@@ -146,7 +146,7 @@
     { id: 'truck',   label: 'Грузовой',              base: 7500000 }
   ];
 
-  const MAX_PHOTOS = 8;
+  const MAX_PHOTOS = 20;
 
   /* ---------- Хранилище ---------- */
 
@@ -181,12 +181,137 @@
   function save() {
     try {
       localStorage.setItem(DB_KEY, JSON.stringify(db));
+      storageBroken = false;
     } catch (e) {
       if (!storageBroken) {
         storageBroken = true;
         toast('⚠️ Хранилище переполнено. Удалите лишние фото или экспортируйте данные.');
       }
     }
+  }
+
+  /* ---------- Фотохранилище (IndexedDB) ----------
+     Снимки лежат в IndexedDB, в localStorage — только метаданные.
+     photoCache держит dataURL в памяти, чтобы рендер оставался синхронным.
+     Если IndexedDB недоступна, фото хранится прямо в записи осмотра. */
+
+  const PHOTO_DB = 'ocenim.photos';
+  let idb = null;
+  const photoCache = new Map();
+
+  function idbOpen() {
+    return new Promise((resolve) => {
+      if (!('indexedDB' in window)) { resolve(null); return; }
+      const req = indexedDB.open(PHOTO_DB, 1);
+      req.onupgradeneeded = () => { req.result.createObjectStore('photos', { keyPath: 'id' }); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+  }
+
+  function idbPut(rec) {
+    return new Promise((resolve) => {
+      if (!idb) { resolve(false); return; }
+      try {
+        const tx = idb.transaction('photos', 'readwrite');
+        tx.objectStore('photos').put(rec);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) { resolve(false); }
+    });
+  }
+
+  function idbDel(id) {
+    if (!idb) return;
+    try { idb.transaction('photos', 'readwrite').objectStore('photos').delete(id); } catch (e) {}
+  }
+
+  function idbClear() {
+    return new Promise((resolve) => {
+      if (!idb) { resolve(); return; }
+      try {
+        const tx = idb.transaction('photos', 'readwrite');
+        tx.objectStore('photos').clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (e) { resolve(); }
+    });
+  }
+
+  async function initPhotos() {
+    idb = await idbOpen();
+    if (idb) {
+      const all = await new Promise((resolve) => {
+        try {
+          const req = idb.transaction('photos').objectStore('photos').getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        } catch (e) { resolve([]); }
+      });
+      all.forEach((r) => photoCache.set(r.id, r.data));
+    }
+    // Миграция фото старого формата (v1.0 хранила их в localStorage)
+    let migrated = false;
+    db.inspections.forEach((i) => (i.photos || []).forEach((p) => {
+      if (p.data && idb) {
+        photoCache.set(p.id, p.data);
+        idbPut({ id: p.id, data: p.data });
+        delete p.data;
+        migrated = true;
+      }
+    }));
+    if (migrated) save();
+  }
+
+  function photoSrc(p) {
+    return photoCache.get(p.id) || p.data || '';
+  }
+
+  function dropPhotos(ids) {
+    ids.forEach((id) => { photoCache.delete(id); idbDel(id); });
+  }
+
+  /* ---------- Проверка качества фото (резкость и освещённость) ---------- */
+
+  function analyzePhoto(dataUrl) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const S = 160;
+          const scale = Math.min(1, S / Math.max(img.width, img.height));
+          const w = Math.max(3, Math.round(img.width * scale));
+          const h = Math.max(3, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const d = ctx.getImageData(0, 0, w, h).data;
+          const g = new Float32Array(w * h);
+          let sum = 0;
+          for (let k = 0; k < w * h; k++) {
+            const y = 0.299 * d[k * 4] + 0.587 * d[k * 4 + 1] + 0.114 * d[k * 4 + 2];
+            g[k] = y; sum += y;
+          }
+          const mean = sum / (w * h);
+          // Резкость — дисперсия лапласиана: у смазанных кадров она низкая
+          let ls = 0, lq = 0, n = 0;
+          for (let y = 1; y < h - 1; y++) {
+            for (let x = 1; x < w - 1; x++) {
+              const k = y * w + x;
+              const L = g[k - 1] + g[k + 1] + g[k - w] + g[k + w] - 4 * g[k];
+              ls += L; lq += L * L; n++;
+            }
+          }
+          const lapVar = n ? (lq / n - (ls / n) * (ls / n)) : 0;
+          resolve({ dark: mean < 55, blurry: lapVar < 60 });
+        } catch (e) {
+          resolve({ dark: false, blurry: false });
+        }
+      };
+      img.onerror = () => resolve({ dark: false, blurry: false });
+      img.src = dataUrl;
+    });
   }
 
   /* ---------- Утилиты ---------- */
@@ -245,6 +370,7 @@
   const state = {
     tab: 'home',
     ordersFilter: 'all',
+    ordersQuery: '',
     runInspection: null,   // id осмотра, открытого на весь экран
     deferredPrompt: null,
     calcType: 'flat',
@@ -383,24 +509,32 @@
       </div>`;
   }
 
-  function viewOrders() {
-    const filters = [['all', 'Все'], ...FLOW.map((s) => [s, STATUS[s].label])];
+  function ordersListHTML() {
+    const q = state.ordersQuery.trim().toLowerCase();
     const list = [...db.orders]
       .filter((o) => state.ordersFilter === 'all' || o.status === state.ordersFilter)
+      .filter((o) => !q || [o.num, o.title, o.address, o.client, o.bank, o.purpose]
+        .some((f) => String(f || '').toLowerCase().includes(q)))
       .sort((a, b) => b.createdAt - a.createdAt);
+    return list.length
+      ? list.map(orderCard).join('')
+      : `<div class="card empty"><div class="empty__icon">📭</div><div>${q ? 'Ничего не найдено' : 'Нет заказов в этом статусе'}</div></div>`;
+  }
 
+  function viewOrders() {
+    const filters = [['all', 'Все'], ...FLOW.map((s) => [s, STATUS[s].label])];
     return `
       <div class="h1">Заказы</div>
+      <div class="field" style="margin-bottom:8px">
+        <input id="orders-search" type="search" value="${esc(state.ordersQuery)}"
+               placeholder="🔍 Объект, адрес, заказчик, банк…" aria-label="Поиск по заказам">
+      </div>
       <div class="chiprow">
         ${filters.map(([id, label]) =>
           `<button class="chip ${state.ordersFilter === id ? 'is-active' : ''}" data-action="filter-orders" data-filter="${id}">${label}</button>`
         ).join('')}
       </div>
-      <div class="stack">
-        ${list.length
-          ? list.map(orderCard).join('')
-          : `<div class="card empty"><div class="empty__icon">📭</div><div>Нет заказов в этом статусе</div></div>`}
-      </div>
+      <div class="stack" id="orders-list">${ordersListHTML()}</div>
       <button class="fab" data-action="new-order" aria-label="Новый заказ">＋</button>`;
   }
 
@@ -453,6 +587,7 @@
     const i = byId(db.inspections, state.runInspection);
     if (!i) { state.runInspection = null; return viewInspections(); }
     const o = orderOf(i);
+    if (!o) { state.runInspection = null; return viewInspections(); }
     const t = TYPES[o.type] || TYPES.flat;
     const filled = i.items.filter((x) => x.val).length;
     const pct = Math.round((filled / i.items.length) * 100);
@@ -513,17 +648,23 @@
         <div class="card">
           <div class="h2" style="margin-top:0">📸 Фотофиксация <span class="muted small">(${i.photos.length}/${MAX_PHOTOS})</span></div>
           <div class="photo-grid">
-            ${i.photos.map((p) => `
+            ${i.photos.map((p) => {
+              const src = photoSrc(p);
+              const fl = p.flags || {};
+              const flagText = (fl.blurry ? 'Возможно, нечёткое. ' : '') + (fl.dark ? 'Слишком тёмное.' : '');
+              return `
               <div class="photo">
-                <img src="${p.data}" alt="Фото осмотра">
+                ${src ? `<img src="${src}" alt="Фото осмотра">` : `<div class="photo__missing">🖼</div>`}
+                ${fl.blurry || fl.dark ? `<span class="photo__flag" title="${flagText}">${fl.blurry ? '🌫' : ''}${fl.dark ? '🌑' : ''}</span>` : ''}
                 ${ro ? '' : `<button class="photo__del" data-action="remove-photo" data-pid="${p.id}" aria-label="Удалить фото">✕</button>`}
-              </div>`).join('')}
+              </div>`;
+            }).join('')}
             ${!ro && i.photos.length < MAX_PHOTOS
               ? `<label class="photo photo--add" for="photo-input"><span>📷</span><span>Добавить</span></label>
                  <input type="file" id="photo-input" accept="image/*" multiple class="visually-hidden">`
               : ''}
           </div>
-          <div class="hint small muted" style="margin-top:8px">Фотографии сжимаются и хранятся на устройстве.</div>
+          <div class="hint small muted" style="margin-top:8px">Снимки сжимаются, проверяются на резкость и освещённость (🌫 — нечёткое, 🌑 — тёмное) и хранятся на устройстве.</div>
         </div>
 
         <div class="card">
@@ -674,6 +815,7 @@
     return new Promise((resolve) => {
       const wrap = document.createElement('div');
       wrap.className = 'sheet-overlay';
+      wrap.setAttribute('data-confirm', '');
       wrap.style.zIndex = '90';
       wrap.innerHTML = `
         <div class="sheet" style="border-radius:22px;margin:0 14px calc(20px + env(safe-area-inset-bottom));max-width:492px">
@@ -700,12 +842,15 @@
   function openOrderForm(existing) {
     const o = existing || {};
     const title = existing ? 'Редактирование заказа' : 'Новый заказ';
+    // Тип определяет чек-лист осмотра, поэтому после начала осмотра он фиксируется
+    const typeLocked = !!(existing && existing.inspectionId);
     openSheet(title, `
       <form data-form="order" ${existing ? `data-edit-id="${existing.id}"` : ''}>
         <div class="field"><label>Тип имущества *</label>
-          <select name="type" required>
+          <select name="type" required ${typeLocked ? 'disabled' : ''}>
             ${Object.entries(TYPES).map(([id, t]) => `<option value="${id}" ${o.type === id ? 'selected' : ''}>${t.icon} ${t.label}</option>`).join('')}
           </select>
+          ${typeLocked ? `<input type="hidden" name="type" value="${esc(o.type)}"><div class="hint">Тип нельзя изменить: по заказу уже проводится осмотр.</div>` : ''}
         </div>
         <div class="field"><label>Объект оценки *</label>
           <input name="title" required value="${esc(o.title)}" placeholder="Напр.: 2-комн. квартира, 54 м²">
@@ -1116,7 +1261,7 @@
           <tr><th>Элемент</th><th>Состояние</th><th>Примечание</th></tr>
           ${inspRows}
         </table>
-        ${insp.photos.length ? `<div class="print-photos">${insp.photos.map((ph) => `<img src="${ph.data}" alt="Фото">`).join('')}</div>` : ''}
+        ${insp.photos.length ? `<div class="print-photos">${insp.photos.map((ph) => photoSrc(ph) ? `<img src="${photoSrc(ph)}" alt="Фото">` : '').join('')}</div>` : ''}
         ` : ''}
 
         <h2>${insp ? '4' : '3'}. Расчёт стоимости</h2>
@@ -1173,16 +1318,24 @@
     if (!i) return;
     const files = Array.from(fileList).slice(0, MAX_PHOTOS - i.photos.length);
     if (!files.length) { toast('Достигнут лимит фото (' + MAX_PHOTOS + ')'); return; }
+    let lowQuality = 0;
     for (const f of files) {
       try {
         const data = await compressImage(f, 1100, 0.72);
-        i.photos.push({ id: uid(), data, ts: Date.now() });
+        const flags = await analyzePhoto(data);
+        if (flags.blurry || flags.dark) lowQuality++;
+        const photo = { id: uid(), ts: Date.now(), flags };
+        photoCache.set(photo.id, data);
+        const stored = await idbPut({ id: photo.id, data });
+        if (!stored) photo.data = data; // запасной путь без IndexedDB
+        i.photos.push(photo);
       } catch (e) {
         toast('Не удалось обработать фото');
       }
     }
     save();
     render({ keepScroll: true });
+    if (lowQuality) toast('⚠️ Проверка качества: ' + lowQuality + ' фото стоит переснять (тёмное или нечёткое)');
   }
 
   /* ---------- Действия ---------- */
@@ -1255,25 +1408,52 @@
   }
 
   function exportData() {
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+    const photos = [];
+    db.inspections.forEach((i) => (i.photos || []).forEach((p) => {
+      const data = photoSrc(p);
+      if (data) photos.push({ id: p.id, data });
+    }));
+    const payload = { app: 'ocenim-backup', v: 2, db, photos };
+    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    const d = new Date();
-    a.download = 'ocenim-backup-' + d.toISOString().slice(0, 10) + '.json';
+    a.download = 'ocenim-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    toast('Файл резервной копии сформирован');
+    toast('Файл резервной копии сформирован (с фото)');
   }
 
   function importData(file) {
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(reader.result);
-        if (!parsed || !Array.isArray(parsed.orders)) throw new Error('bad format');
-        db = Object.assign(defaults(), parsed);
+        let newDb;
+        let photos = [];
+        if (parsed && parsed.app === 'ocenim-backup' && parsed.db) {
+          newDb = parsed.db;
+          photos = parsed.photos || [];
+        } else if (parsed && Array.isArray(parsed.orders)) {
+          newDb = parsed; // формат v1.0 — фото лежат внутри осмотров
+        } else {
+          throw new Error('bad format');
+        }
+        db = Object.assign(defaults(), newDb);
+        photoCache.clear();
+        await idbClear();
+        for (const ph of photos) {
+          photoCache.set(ph.id, ph.data);
+          await idbPut(ph);
+        }
+        db.inspections.forEach((i) => (i.photos || []).forEach((p) => {
+          if (p.data) {
+            photoCache.set(p.id, p.data);
+            if (idb) { idbPut({ id: p.id, data: p.data }); delete p.data; }
+          }
+        }));
         save();
         applyTheme();
+        state.runInspection = null;
         render();
         toast('✅ Данные импортированы');
       } catch (e) {
@@ -1372,6 +1552,8 @@
       }
     ];
 
+    photoCache.clear();
+    idbClear();
     db = d;
     save();
     applyTheme();
@@ -1400,6 +1582,8 @@
       if (!o) return;
       const ok = await confirmAsk('Удалить заказ ' + o.num + ' вместе с осмотром и отчётом?', 'Удалить');
       if (!ok) return;
+      db.inspections.filter((i) => i.orderId === o.id)
+        .forEach((i) => dropPhotos(i.photos.map((p) => p.id)));
       db.inspections = db.inspections.filter((i) => i.orderId !== o.id);
       db.reports = db.reports.filter((r) => r.orderId !== o.id);
       db.orders = db.orders.filter((x) => x.id !== o.id);
@@ -1446,6 +1630,7 @@
       if (!i) return;
       const ok = await confirmAsk('Удалить фотографию?', 'Удалить');
       if (!ok) return;
+      dropPhotos([el.dataset.pid]);
       i.photos = i.photos.filter((p) => p.id !== el.dataset.pid);
       save(); render({ keepScroll: true });
     },
@@ -1534,6 +1719,8 @@
       const ok = await confirmAsk('Удалить ВСЕ данные приложения без возможности восстановления?', 'Удалить всё');
       if (!ok) return;
       db = defaults();
+      photoCache.clear();
+      idbClear();
       try { localStorage.removeItem(DB_KEY); } catch (e) {}
       save(); applyTheme(); state.runInspection = null; render();
       toast('Данные очищены');
@@ -1617,6 +1804,15 @@
     }
   });
 
+  document.addEventListener('input', (e) => {
+    // Поиск обновляет только список, не трогая поле ввода (фокус сохраняется)
+    if (e.target.id === 'orders-search') {
+      state.ordersQuery = e.target.value;
+      const list = $('#orders-list');
+      if (list) list.innerHTML = ordersListHTML();
+    }
+  });
+
   document.addEventListener('change', (e) => {
     const el = e.target;
 
@@ -1647,7 +1843,18 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeSheet();
+    if (e.key === 'Escape') {
+      // Сначала закрывается верхний слой — диалог подтверждения, потом шторка
+      const confirmEl = document.querySelector('[data-confirm] [data-no]');
+      if (confirmEl) confirmEl.click();
+      else closeSheet();
+      return;
+    }
+    // Карточки-«кнопки» открываются с клавиатуры
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest) {
+      const btn = e.target.closest('[role="button"][data-action]');
+      if (btn) { e.preventDefault(); btn.click(); }
+    }
   });
 
   window.addEventListener('online', updateOnline);
@@ -1702,9 +1909,10 @@
     else if (action === 'calc') { openCalc(); }
   }
 
-  function init() {
+  async function init() {
     applyTheme();
     updateOnline();
+    try { await initPhotos(); } catch (e) {}
     render();
     handleStartParams();
     registerSW();
