@@ -219,10 +219,10 @@ function makeDarkPng(file) {
 
   await page.click('[data-action="sign-report"]');
   await page.waitForSelector('[data-action="send-report"]');
-  check('отчёт подписан (демо-УКЭП)', (await page.locator('text=🔏 подписан').count()) > 0);
+  check('отчёт подписан (демо-УКЭП)', /подписан \d{2}\.\d{2}\.\d{4}/.test(await page.locator('.sheet').textContent()));
   await page.click('[data-action="send-report"]');
-  await page.waitForSelector('text=📨');
-  check('отчёт отправлен в банк (демо)', true);
+  await page.waitForSelector('[data-action="send-report"]', { state: 'detached' });
+  check('отчёт отправлен в банк (демо)', /Отправка[\s\S]*Сбербанк/.test(await page.locator('.sheet').textContent()));
   await page.screenshot({ path: SHOTS + '/05-report.png' });
 
   await page.click('[data-action="print-report"]');

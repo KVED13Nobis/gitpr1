@@ -7,13 +7,13 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.2.0';
 
   /* ---------- Справочники ---------- */
 
   const TYPES = {
     flat: {
-      label: 'Квартира', icon: '🏢',
+      label: 'Квартира', icon: 'building',
       checklist: [
         'Подъезд и придомовая территория',
         'Входная дверь',
@@ -28,7 +28,7 @@
       ]
     },
     house: {
-      label: 'Дом и участок', icon: '🏡',
+      label: 'Дом и участок', icon: 'house',
       checklist: [
         'Фундамент и цоколь',
         'Стены и фасад',
@@ -42,7 +42,7 @@
       ]
     },
     car: {
-      label: 'Автомобиль', icon: '🚗',
+      label: 'Автомобиль', icon: 'car',
       checklist: [
         'VIN и документы (ПТС/СТС)',
         'Кузов и ЛКП',
@@ -57,7 +57,7 @@
       ]
     },
     commercial: {
-      label: 'Коммерческая недвижимость', icon: '🏬',
+      label: 'Коммерческая недвижимость', icon: 'store',
       checklist: [
         'Фасад и входная группа',
         'Планировка и площади',
@@ -70,7 +70,7 @@
       ]
     },
     machinery: {
-      label: 'Спецтехника', icon: '🚜',
+      label: 'Спецтехника', icon: 'truck',
       checklist: [
         'Серийные номера и ПСМ',
         'Рама и несущие элементы',
@@ -83,7 +83,7 @@
       ]
     },
     garage: {
-      label: 'Гараж / машино-место', icon: '🅿️',
+      label: 'Гараж / машино-место', icon: 'parking',
       checklist: [
         'Ворота и запорные устройства',
         'Стены и перекрытия',
@@ -185,7 +185,7 @@
     } catch (e) {
       if (!storageBroken) {
         storageBroken = true;
-        toast('⚠️ Хранилище переполнено. Удалите лишние фото или экспортируйте данные.');
+        toast('Хранилище переполнено. Удалите лишние фото или экспортируйте данные.');
       }
     }
   }
@@ -328,6 +328,29 @@
     return (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2));
   }
 
+  /* SVG-иконки (24×24, stroke наследует цвет текста через класс .i) */
+  const ICONS = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    check: '<path d="M4 12.5l5 5L20 6.5"/>',
+    minus: '<path d="M5 12h14"/>',
+    alert: '<path d="M12 3 2.5 19.5h19L12 3z"/><path d="M12 9.5V14M12 16.8h.01"/>',
+    camera: '<path d="M14.5 4l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3l1.5-2z"/><circle cx="12" cy="13" r="3.5"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>',
+    calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6"/><path d="M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01"/>',
+    inbox: '<path d="M22 13h-5.5l-2 3h-5l-2-3H2"/><path d="M5.5 5h13L22 13v6H2v-6z"/>',
+    'arrow-left': '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    building: '<rect x="5" y="3" width="14" height="18"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/><path d="M10 21v-3h4v3"/>',
+    house: '<path d="M4 11l8-7 8 7"/><path d="M6 9.5V21h12V9.5"/><path d="M10 21v-6h4v6"/>',
+    car: '<path d="M4.5 12l1.8-4.7A2 2 0 0 1 8.2 6h7.6a2 2 0 0 1 1.9 1.3L19.5 12"/><path d="M4.5 12A1.5 1.5 0 0 0 3 13.5V17h2M19.5 12a1.5 1.5 0 0 1 1.5 1.5V17h-2"/><path d="M7 17h10"/><circle cx="7" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/>',
+    store: '<path d="M4.5 4h15L21 8.5a2.6 2.6 0 0 1-2.6 2.5 2.7 2.7 0 0 1-2.6-2 2.9 2.9 0 0 1-5.6 0 2.7 2.7 0 0 1-2.6 2A2.6 2.6 0 0 1 3 8.5z"/><path d="M5 11v10h14V11"/><path d="M9.5 21v-5.5h5V21"/>',
+    truck: '<rect x="2" y="7" width="12" height="9" rx="1"/><path d="M14 10h4l3.5 3.5V16H14"/><circle cx="7" cy="17.8" r="1.8"/><circle cx="17.5" cy="17.8" r="1.8"/>',
+    parking: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9.5 16.5V7.5H13a2.8 2.8 0 0 1 0 5.6H9.5"/>'
+  };
+
+  function I(name) {
+    return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+  }
+
   function fmtMoney(n) {
     if (n == null || isNaN(n)) return '—';
     return Math.round(Number(n)).toLocaleString('ru-RU') + ' ₽';
@@ -462,10 +485,10 @@
         <div>
           <div class="h2">Быстрые действия</div>
           <div class="quick">
-            <button class="quick__btn" data-action="new-order"><span class="quick__icon">➕</span>Новый заказ</button>
-            <button class="quick__btn" data-action="new-inspection"><span class="quick__icon">📷</span>Начать осмотр</button>
-            <button class="quick__btn" data-action="calc-open"><span class="quick__icon">🧮</span>Калькулятор</button>
-            <button class="quick__btn" data-action="nav" data-tab="reports"><span class="quick__icon">📄</span>Мои отчёты</button>
+            <button class="quick__btn" data-action="new-order"><span class="quick__icon">${I('plus')}</span>Новый заказ</button>
+            <button class="quick__btn" data-action="new-inspection"><span class="quick__icon">${I('camera')}</span>Начать осмотр</button>
+            <button class="quick__btn" data-action="calc-open"><span class="quick__icon">${I('calc')}</span>Калькулятор</button>
+            <button class="quick__btn" data-action="nav" data-tab="reports"><span class="quick__icon">${I('file')}</span>Мои отчёты</button>
           </div>
         </div>
 
@@ -474,14 +497,14 @@
           ${recent.length
             ? recent.map(orderCard).join('')
             : `<div class="card empty">
-                 <div class="empty__icon">🗂️</div>
+                 <div class="empty__icon">${I('inbox')}</div>
                  <div>Заказов пока нет.<br>Создайте первый или загрузите демо-данные.</div>
                  <div style="margin-top:14px" class="btnrow">
                    <button class="btn" data-action="seed-demo">Демо-данные</button>
                    <button class="btn btn--primary" data-action="new-order">Новый заказ</button>
                  </div>
                </div>`}
-          ${recent.length ? `<button class="btn btn--ghost" style="margin-top:10px" data-action="nav" data-tab="orders">Все заказы →</button>` : ''}
+          ${recent.length ? `<button class="btn btn--ghost" style="margin-top:10px" data-action="nav" data-tab="orders">Все заказы</button>` : ''}
         </div>
       </div>`;
   }
@@ -493,7 +516,7 @@
     const st = STATUS[o.status];
     return `
       <div class="card card--tap order-card" data-action="open-order" data-id="${o.id}" role="button" tabindex="0">
-        <div class="order-card__icon">${t.icon}</div>
+        <div class="order-card__icon">${I(t.icon)}</div>
         <div class="order-card__body">
           <div class="order-card__top">
             <span class="order-card__num">${esc(o.num)}</span>
@@ -518,7 +541,7 @@
       .sort((a, b) => b.createdAt - a.createdAt);
     return list.length
       ? list.map(orderCard).join('')
-      : `<div class="card empty"><div class="empty__icon">📭</div><div>${q ? 'Ничего не найдено' : 'Нет заказов в этом статусе'}</div></div>`;
+      : `<div class="card empty"><div class="empty__icon">${I('inbox')}</div><div>${q ? 'Ничего не найдено' : 'Нет заказов в этом статусе'}</div></div>`;
   }
 
   function viewOrders() {
@@ -527,7 +550,7 @@
       <div class="h1">Заказы</div>
       <div class="field" style="margin-bottom:8px">
         <input id="orders-search" type="search" value="${esc(state.ordersQuery)}"
-               placeholder="🔍 Объект, адрес, заказчик, банк…" aria-label="Поиск по заказам">
+               placeholder="Поиск: объект, адрес, заказчик, банк" aria-label="Поиск по заказам">
       </div>
       <div class="chiprow">
         ${filters.map(([id, label]) =>
@@ -535,7 +558,7 @@
         ).join('')}
       </div>
       <div class="stack" id="orders-list">${ordersListHTML()}</div>
-      <button class="fab" data-action="new-order" aria-label="Новый заказ">＋</button>`;
+      <button class="fab" data-action="new-order" aria-label="Новый заказ">${I('plus')}</button>`;
   }
 
   /* ===== Осмотры ===== */
@@ -549,7 +572,7 @@
     const defects = i.items.filter((x) => x.val === 'defect').length;
     return `
       <div class="card card--tap order-card" data-action="open-inspection" data-id="${i.id}" role="button" tabindex="0">
-        <div class="order-card__icon">${t.icon}</div>
+        <div class="order-card__icon">${I(t.icon)}</div>
         <div class="order-card__body">
           <div class="order-card__top">
             <span class="order-card__num">${esc(o.num)}</span>
@@ -570,11 +593,11 @@
     return `
       <div class="h1">Осмотры</div>
       <div class="stack">
-        <button class="btn btn--primary" data-action="new-inspection">📷 Новый осмотр</button>
+        <button class="btn btn--primary" data-action="new-inspection">Новый осмотр</button>
         ${act.length ? `<div class="list-divider">Активные</div>` + act.map(inspCard).join('') : ''}
         ${fin.length ? `<div class="list-divider">Завершённые</div>` + fin.map(inspCard).join('') : ''}
         ${!act.length && !fin.length
-          ? `<div class="card empty"><div class="empty__icon">📷</div><div>Осмотров пока нет.<br>Осмотр создаётся из заказа — с чек-листом под тип имущества, фотофиксацией и геометкой.</div></div>`
+          ? `<div class="card empty"><div class="empty__icon">${I('camera')}</div><div>Осмотров пока нет.<br>Осмотр создаётся из заказа — с чек-листом под тип имущества, фотофиксацией и геометкой.</div></div>`
           : ''}
       </div>`;
   }
@@ -596,14 +619,14 @@
     return `
       <div class="stack">
         <div class="btnrow">
-          <button class="btn btn--ghost" style="flex:0 0 auto" data-action="back-inspections">← Назад</button>
+          <button class="btn btn--ghost" style="flex:0 0 auto" data-action="back-inspections">${I('arrow-left')} Назад</button>
           <div style="flex:1"></div>
           ${ro ? `<button class="btn btn--ghost" style="flex:0 0 auto" data-action="insp-reopen" data-id="${i.id}">Возобновить</button>` : ''}
         </div>
 
         <div class="card">
           <div class="order-card">
-            <div class="order-card__icon">${t.icon}</div>
+            <div class="order-card__icon">${I(t.icon)}</div>
             <div class="order-card__body">
               <div class="order-card__num">${esc(o.num)} · ${t.label}</div>
               <div class="order-card__title">${esc(o.title)}</div>
@@ -615,7 +638,7 @@
         </div>
 
         <div class="card">
-          <div class="h2" style="margin-top:0">📍 Геопозиция</div>
+          <div class="h2" style="margin-top:0">Геопозиция</div>
           ${i.geo
             ? `<div class="small">Зафиксирована: <b>${i.geo.lat.toFixed(5)}, ${i.geo.lon.toFixed(5)}</b> (±${Math.round(i.geo.acc)} м)<br>
                <span class="muted">${fmtDateTime(i.geo.ts)}</span></div>`
@@ -624,8 +647,8 @@
         </div>
 
         <div class="card">
-          <div class="h2" style="margin-top:0">📝 Чек-лист осмотра</div>
-          <div class="small muted" style="margin-bottom:6px">✓ — в норме, ⚠ — дефект, «—» — не применимо</div>
+          <div class="h2" style="margin-top:0">Чек-лист осмотра</div>
+          <div class="small muted" style="margin-bottom:6px">Отметьте каждый пункт: в норме, дефект или не применимо</div>
           ${i.items.map((item, idx) => `
             <div class="check-item">
               <div class="check-item__label">
@@ -633,38 +656,38 @@
                 ${item.val === 'defect' && !ro ? `
                   <input data-insp-note="${idx}" value="${esc(item.note)}" placeholder="Опишите дефект…"
                     style="margin-top:6px;width:100%;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);color:inherit;font-size:13px">` : ''}
-                ${item.note && (ro || item.val !== 'defect') ? `<div class="check-item__note">⚠ ${esc(item.note)}</div>` : ''}
+                ${item.note && (ro || item.val !== 'defect') ? `<div class="check-item__note">${esc(item.note)}</div>` : ''}
               </div>
               ${ro
                 ? `<span class="badge ${item.val === 'ok' ? 'badge--done' : item.val === 'defect' ? 'badge--inspection' : 'badge--ghost'}">${item.val === 'ok' ? 'Норма' : item.val === 'defect' ? 'Дефект' : item.val === 'na' ? 'Н/п' : '—'}</span>`
                 : `<div class="tri">
-                    ${triBtn(idx, 'ok', item.val, '✓', 'is-ok', 'В норме')}
-                    ${triBtn(idx, 'defect', item.val, '⚠', 'is-defect', 'Дефект')}
-                    ${triBtn(idx, 'na', item.val, '–', 'is-na', 'Не применимо')}
+                    ${triBtn(idx, 'ok', item.val, I('check'), 'is-ok', 'В норме')}
+                    ${triBtn(idx, 'defect', item.val, I('alert'), 'is-defect', 'Дефект')}
+                    ${triBtn(idx, 'na', item.val, I('minus'), 'is-na', 'Не применимо')}
                   </div>`}
             </div>`).join('')}
         </div>
 
         <div class="card">
-          <div class="h2" style="margin-top:0">📸 Фотофиксация <span class="muted small">(${i.photos.length}/${MAX_PHOTOS})</span></div>
+          <div class="h2" style="margin-top:0">Фотофиксация <span class="muted small">(${i.photos.length}/${MAX_PHOTOS})</span></div>
           <div class="photo-grid">
             ${i.photos.map((p) => {
               const src = photoSrc(p);
               const fl = p.flags || {};
-              const flagText = (fl.blurry ? 'Возможно, нечёткое. ' : '') + (fl.dark ? 'Слишком тёмное.' : '');
+              const flagText = [fl.blurry ? 'нечётко' : null, fl.dark ? 'темно' : null].filter(Boolean).join(' · ');
               return `
               <div class="photo">
-                ${src ? `<img src="${src}" alt="Фото осмотра">` : `<div class="photo__missing">🖼</div>`}
-                ${fl.blurry || fl.dark ? `<span class="photo__flag" title="${flagText}">${fl.blurry ? '🌫' : ''}${fl.dark ? '🌑' : ''}</span>` : ''}
+                ${src ? `<img src="${src}" alt="Фото осмотра">` : `<div class="photo__missing">${I('camera')}</div>`}
+                ${flagText ? `<span class="photo__flag" title="Рекомендуем переснять">${flagText}</span>` : ''}
                 ${ro ? '' : `<button class="photo__del" data-action="remove-photo" data-pid="${p.id}" aria-label="Удалить фото">✕</button>`}
               </div>`;
             }).join('')}
             ${!ro && i.photos.length < MAX_PHOTOS
-              ? `<label class="photo photo--add" for="photo-input"><span>📷</span><span>Добавить</span></label>
+              ? `<label class="photo photo--add" for="photo-input">${I('camera')}<span>Добавить</span></label>
                  <input type="file" id="photo-input" accept="image/*" multiple class="visually-hidden">`
               : ''}
           </div>
-          <div class="hint small muted" style="margin-top:8px">Снимки сжимаются, проверяются на резкость и освещённость (🌫 — нечёткое, 🌑 — тёмное) и хранятся на устройстве.</div>
+          <div class="hint small muted" style="margin-top:8px">Снимки сжимаются и проверяются на резкость и освещённость: сомнительные получают пометку. Всё хранится на устройстве.</div>
         </div>
 
         <div class="card">
@@ -676,8 +699,8 @@
         </div>
 
         ${ro
-          ? `<button class="btn btn--primary" data-action="open-order" data-id="${o.id}">Перейти к заказу →</button>`
-          : `<button class="btn btn--primary" data-action="insp-finish">✅ Завершить осмотр</button>`}
+          ? `<button class="btn btn--primary" data-action="open-order" data-id="${o.id}">Перейти к заказу</button>`
+          : `<button class="btn btn--primary" data-action="insp-finish">Завершить осмотр</button>`}
       </div>`;
   }
 
@@ -687,7 +710,7 @@
     const o = orderOf(r);
     return `
       <div class="card card--tap order-card" data-action="open-report" data-id="${r.id}" role="button" tabindex="0">
-        <div class="order-card__icon">📄</div>
+        <div class="order-card__icon">${I('file')}</div>
         <div class="order-card__body">
           <div class="order-card__top">
             <span class="order-card__num">${esc(r.num)}</span>
@@ -697,7 +720,7 @@
           <div class="order-card__sub">Рыночная стоимость: <b>${fmtMoney(r.marketValue)}</b></div>
           <div class="order-card__foot">
             <span>
-              <span class="badge ${r.signed ? 'badge--done' : 'badge--ghost'}">${r.signed ? '🔏 Подписан' : 'Черновик'}</span>
+              <span class="badge ${r.signed ? 'badge--done' : 'badge--ghost'}">${r.signed ? 'Подписан' : 'Черновик'}</span>
               ${r.sentAt ? `<span class="badge badge--sent">Отправлен</span>` : ''}
             </span>
           </div>
@@ -710,10 +733,10 @@
     return `
       <div class="h1">Отчёты об оценке</div>
       <div class="stack">
-        <button class="btn btn--primary" data-action="pick-report-order">📄 Новый отчёт</button>
+        <button class="btn btn--primary" data-action="pick-report-order">Новый отчёт</button>
         ${list.length
           ? list.map(reportCard).join('')
-          : `<div class="card empty"><div class="empty__icon">📄</div><div>Отчётов пока нет.<br>Отчёт формируется по заказу: итоговая стоимость, подпись (демо-УКЭП) и отправка в банк.</div></div>`}
+          : `<div class="card empty"><div class="empty__icon">${I('file')}</div><div>Отчётов пока нет.<br>Отчёт формируется по заказу: итоговая стоимость, подпись (демо-УКЭП) и отправка в банк.</div></div>`}
       </div>`;
   }
 
@@ -727,7 +750,7 @@
       <div class="stack">
 
         <div class="card">
-          <div class="h2" style="margin-top:0">👤 Профиль оценщика</div>
+          <div class="h2" style="margin-top:0">Профиль оценщика</div>
           <form data-form="profile">
             <div class="field"><label>ФИО</label><input name="name" value="${esc(p.name)}" placeholder="Иванова Анна Сергеевна"></div>
             <div class="field"><label>Организация</label><input name="org" value="${esc(p.org)}" placeholder="ООО «Оценим»"></div>
@@ -743,7 +766,7 @@
         </div>
 
         <div class="card">
-          <div class="h2" style="margin-top:0">🎨 Тема оформления</div>
+          <div class="h2" style="margin-top:0">Тема оформления</div>
           <div class="seg">
             ${[['auto', 'Авто'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([v, l]) =>
               `<button data-action="theme-set" data-theme="${v}" class="${theme === v ? 'is-active' : ''}">${l}</button>`).join('')}
@@ -751,20 +774,20 @@
         </div>
 
         <div class="card">
-          <div class="h2" style="margin-top:0">📲 Приложение</div>
+          <div class="h2" style="margin-top:0">Приложение</div>
           ${isStandalone()
-            ? `<div class="small">✅ Приложение установлено и работает в автономном режиме.</div>`
+            ? `<div class="small">Приложение установлено и работает в автономном режиме.</div>`
             : state.deferredPrompt
               ? `<button class="btn btn--primary" data-action="install-app">Установить на экран «Домой»</button>`
               : `<div class="small muted" style="margin-bottom:10px">Откройте сайт в браузере телефона и добавьте его на экран «Домой» — «Оценим» станет полноценным приложением.</div>
                  <button class="btn" data-action="ios-help">Инструкция по установке</button>`}
           <div class="kv" style="margin-top:12px"><span>Версия</span><b>${APP_VERSION}</b></div>
-          <div class="kv"><span>Офлайн-режим</span><b>${state.swReady ? 'активен ✅' : 'подготовка…'}</b></div>
+          <div class="kv"><span>Офлайн-режим</span><b>${state.swReady ? 'активен' : 'подготовка…'}</b></div>
           <div class="kv"><span>Соединение</span><b>${navigator.onLine ? 'онлайн' : 'офлайн'}</b></div>
         </div>
 
         <div class="card">
-          <div class="h2" style="margin-top:0">💾 Данные</div>
+          <div class="h2" style="margin-top:0">Данные</div>
           <div class="small muted" style="margin-bottom:10px">Все данные хранятся только на вашем устройстве.</div>
           <div class="stack">
             <button class="btn" data-action="seed-demo">Загрузить демо-данные</button>
@@ -778,7 +801,7 @@
         </div>
 
         <div class="card">
-          <div class="h2" style="margin-top:0">ℹ️ О приложении</div>
+          <div class="h2" style="margin-top:0">О приложении</div>
           <div class="small muted">
             «Оценим» — рабочее место оценщика в телефоне: заказы на оценку, осмотры имущества
             с чек-листами, фото и геометкой, отчёты с подписью и отправкой в банк, а также
@@ -902,20 +925,20 @@
 
     let primary = '';
     if (o.status === 'new') {
-      primary = `<button class="btn btn--primary" data-action="start-inspection" data-id="${o.id}">📷 Начать осмотр</button>`;
+      primary = `<button class="btn btn--primary" data-action="start-inspection" data-id="${o.id}">Начать осмотр</button>`;
     } else if (o.status === 'inspection' && insp && !insp.finishedAt) {
-      primary = `<button class="btn btn--primary" data-action="open-inspection" data-id="${insp.id}">📷 Продолжить осмотр</button>`;
+      primary = `<button class="btn btn--primary" data-action="open-inspection" data-id="${insp.id}">Продолжить осмотр</button>`;
     } else if (o.status === 'report') {
       primary = rep
-        ? `<button class="btn btn--primary" data-action="open-report" data-id="${rep.id}">📄 Открыть отчёт</button>`
-        : `<button class="btn btn--primary" data-action="new-report" data-id="${o.id}">📄 Создать отчёт</button>`;
+        ? `<button class="btn btn--primary" data-action="open-report" data-id="${rep.id}">Открыть отчёт</button>`
+        : `<button class="btn btn--primary" data-action="new-report" data-id="${o.id}">Создать отчёт</button>`;
     } else if (o.status === 'sent') {
-      primary = `<button class="btn btn--primary" data-action="complete-order" data-id="${o.id}">✅ Завершить заказ</button>`;
+      primary = `<button class="btn btn--primary" data-action="complete-order" data-id="${o.id}">Завершить заказ</button>`;
     }
 
     openSheet(o.num, `
       <div class="order-card" style="margin-bottom:12px">
-        <div class="order-card__icon">${t.icon}</div>
+        <div class="order-card__icon">${I(t.icon)}</div>
         <div class="order-card__body">
           <div class="order-card__title" style="white-space:normal">${esc(o.title)}</div>
           <div class="order-card__sub" style="white-space:normal">${t.label}</div>
@@ -938,18 +961,18 @@
       <div class="list-divider">Связанные материалы</div>
       <div class="stack">
         ${insp
-          ? `<button class="btn" data-action="open-inspection" data-id="${insp.id}">📷 Осмотр: ${insp.finishedAt ? 'завершён ' + fmtDate(insp.finishedAt) : 'в процессе'} · фото ${insp.photos.length}</button>`
+          ? `<button class="btn" data-action="open-inspection" data-id="${insp.id}">Осмотр: ${insp.finishedAt ? 'завершён ' + fmtDate(insp.finishedAt) : 'в процессе'} · фото ${insp.photos.length}</button>`
           : `<div class="small muted">Осмотр ещё не проводился.</div>`}
         ${rep
-          ? `<button class="btn" data-action="open-report" data-id="${rep.id}">📄 Отчёт ${esc(rep.num)} · ${fmtMoney(rep.marketValue)}</button>`
-          : (insp && insp.finishedAt ? `<button class="btn" data-action="new-report" data-id="${o.id}">📄 Создать отчёт</button>` : '')}
+          ? `<button class="btn" data-action="open-report" data-id="${rep.id}">Отчёт ${esc(rep.num)} · ${fmtMoney(rep.marketValue)}</button>`
+          : (insp && insp.finishedAt ? `<button class="btn" data-action="new-report" data-id="${o.id}">Создать отчёт</button>` : '')}
       </div>
 
       <div class="list-divider">Действия</div>
       <div class="stack">
         ${primary}
         <div class="btnrow">
-          <button class="btn" data-action="edit-order" data-id="${o.id}">✏️ Изменить</button>
+          <button class="btn" data-action="edit-order" data-id="${o.id}">Изменить</button>
           <button class="btn btn--danger" data-action="delete-order" data-id="${o.id}">Удалить</button>
         </div>
       </div>`);
@@ -968,12 +991,12 @@
           const t = TYPES[o.type];
           const i = inspOf(o);
           return `<button class="btn" style="justify-content:flex-start;text-align:left" data-action="${i ? 'open-inspection' : 'start-inspection'}" data-id="${i ? i.id : o.id}">
-            ${t.icon} <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(o.num)} · ${esc(o.title)}</span>
+            ${I(t.icon)} <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(o.num)} · ${esc(o.title)}</span>
             <span class="small muted nowrap">${i ? 'продолжить' : 'начать'}</span>
           </button>`;
         }).join('')}</div>`
-      : `<div class="empty"><div class="empty__icon">📭</div><div>Нет заказов, ожидающих осмотра.<br>Сначала создайте заказ.</div>
-         <button class="btn btn--primary" style="margin-top:14px" data-action="new-order">➕ Новый заказ</button></div>`);
+      : `<div class="empty"><div class="empty__icon">${I('inbox')}</div><div>Нет заказов, ожидающих осмотра.<br>Сначала создайте заказ.</div>
+         <button class="btn btn--primary" style="margin-top:14px" data-action="new-order">Новый заказ</button></div>`);
   }
 
   function openReportPicker() {
@@ -988,12 +1011,12 @@
             const i = inspOf(o);
             const ready = i && i.finishedAt;
             return `<button class="btn" style="justify-content:flex-start;text-align:left" data-action="new-report" data-id="${o.id}">
-              ${t.icon} <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(o.num)} · ${esc(o.title)}</span>
-              <span class="small nowrap ${ready ? '' : 'muted'}">${ready ? '✓ осмотр есть' : 'без осмотра'}</span>
+              ${I(t.icon)} <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(o.num)} · ${esc(o.title)}</span>
+              <span class="small nowrap ${ready ? '' : 'muted'}">${ready ? 'осмотр есть' : 'без осмотра'}</span>
             </button>`;
           }).join('')}
          </div>`
-      : `<div class="empty"><div class="empty__icon">📭</div><div>Все заказы уже с отчётами.<br>Создайте новый заказ.</div></div>`);
+      : `<div class="empty"><div class="empty__icon">${I('inbox')}</div><div>Все заказы уже с отчётами.<br>Создайте новый заказ.</div></div>`);
   }
 
   /* ===== Форма и карточка отчёта ===== */
@@ -1011,7 +1034,7 @@
         <div class="field"><label>Рыночная стоимость, ₽ *</label>
           <input type="number" name="marketValue" required min="1000" step="any" inputmode="numeric"
                  value="${suggested}" placeholder="Напр.: 8 500 000">
-          <div class="hint">Подобрать значение поможет 🧮 калькулятор (кнопка в шапке).</div>
+          <div class="hint">Подобрать значение поможет калькулятор (кнопка в шапке).</div>
         </div>
         <div class="field"><label>Ликвидационная стоимость</label>
           <input value="автоматически: 85 % от рыночной" disabled>
@@ -1035,13 +1058,13 @@
         <div class="kv"><span>Рыночная стоимость</span><b>${fmtMoney(r.marketValue)}</b></div>
         <div class="kv"><span>Ликвидационная</span><b>${fmtMoney(r.liqValue)}</b></div>
         <div class="kv"><span>Составлен</span><b>${fmtDateTime(r.createdAt)}</b></div>
-        <div class="kv"><span>Подпись (УКЭП)</span><b>${r.signed ? '🔏 подписан ' + fmtDateTime(r.signedAt) : 'нет'}</b></div>
-        <div class="kv"><span>Отправка</span><b>${r.sentAt ? '📨 ' + esc(r.sentTo) + ', ' + fmtDateTime(r.sentAt) : 'не отправлен'}</b></div>
+        <div class="kv"><span>Подпись (УКЭП)</span><b>${r.signed ? 'подписан ' + fmtDateTime(r.signedAt) : 'нет'}</b></div>
+        <div class="kv"><span>Отправка</span><b>${r.sentAt ? esc(r.sentTo) + ', ' + fmtDateTime(r.sentAt) : 'не отправлен'}</b></div>
       </div>
       <div class="stack" style="margin-top:12px">
-        <button class="btn" data-action="print-report" data-id="${r.id}">🖨️ Печать / сохранить в PDF</button>
-        ${!r.signed ? `<button class="btn btn--primary" data-action="sign-report" data-id="${r.id}">🔏 Подписать УКЭП (демо)</button>` : ''}
-        ${r.signed && !r.sentAt ? `<button class="btn btn--primary" data-action="send-report" data-id="${r.id}">📨 Отправить в «${esc(o ? o.bank : 'банк')}» (демо)</button>` : ''}
+        <button class="btn" data-action="print-report" data-id="${r.id}">Печать / сохранить в PDF</button>
+        ${!r.signed ? `<button class="btn btn--primary" data-action="sign-report" data-id="${r.id}">Подписать УКЭП (демо)</button>` : ''}
+        ${r.signed && !r.sentAt ? `<button class="btn btn--primary" data-action="send-report" data-id="${r.id}">Отправить в «${esc(o ? o.bank : 'банк')}» (демо)</button>` : ''}
         <button class="btn btn--danger" data-action="delete-report" data-id="${r.id}">Удалить отчёт</button>
       </div>`);
   }
@@ -1128,7 +1151,7 @@
   function openCalc() {
     openSheet('Экспресс-оценка стоимости', `
       <div class="seg" style="margin-bottom:14px">
-        ${[['flat', '🏢 Квартира'], ['house', '🏡 Дом'], ['car', '🚗 Авто']].map(([v, l]) =>
+        ${[['flat', 'Квартира'], ['house', 'Дом'], ['car', 'Авто']].map(([v, l]) =>
           `<button data-action="calc-type" data-type="${v}" class="${state.calcType === v ? 'is-active' : ''}">${l}</button>`).join('')}
       </div>
       <form data-form="calc" id="calc-form">
@@ -1193,7 +1216,7 @@
         <div class="card" style="box-shadow:none">
           <b>iPhone / iPad (Safari)</b>
           <ol class="small" style="margin:8px 0 0;padding-left:18px">
-            <li>Нажмите кнопку «Поделиться» <b>⎋</b> (квадрат со стрелкой) внизу экрана;</li>
+            <li>Нажмите кнопку «Поделиться» (квадрат со стрелкой вверх) внизу экрана;</li>
             <li>Выберите <b>«На экран “Домой”»</b> (Add to Home Screen);</li>
             <li>Нажмите <b>«Добавить»</b> — значок «Оценим» появится на рабочем столе.</li>
           </ol>
@@ -1279,9 +1302,9 @@
           <div>Дата: ${fmtDate(r.createdAt)}</div>
         </div>
 
-        ${r.signed ? `<div class="print-stamp">🔏 ДОКУМЕНТ ПОДПИСАН УСИЛЕННОЙ КВАЛИФИЦИРОВАННОЙ ЭЛЕКТРОННОЙ ПОДПИСЬЮ (ДЕМО)<br>
+        ${r.signed ? `<div class="print-stamp">ДОКУМЕНТ ПОДПИСАН УСИЛЕННОЙ КВАЛИФИЦИРОВАННОЙ ЭЛЕКТРОННОЙ ПОДПИСЬЮ (ДЕМО)<br>
           Сертификат: ${esc(r.signId)} · Владелец: ${esc(p.name) || '—'} · ${fmtDateTime(r.signedAt)}</div>` : ''}
-        ${r.sentAt ? `<div class="print-stamp">📨 Передан получателю «${esc(r.sentTo)}» ${fmtDateTime(r.sentAt)} (демо)</div>` : ''}
+        ${r.sentAt ? `<div class="print-stamp">Передан получателю «${esc(r.sentTo)}» ${fmtDateTime(r.sentAt)} (демо)</div>` : ''}
 
         <div class="print-disclaimer">Документ сформирован в учебном демо-приложении «Оценим» и не является отчётом об оценке
         в смысле Федерального закона № 135-ФЗ «Об оценочной деятельности в Российской Федерации».</div>
@@ -1335,7 +1358,7 @@
     }
     save();
     render({ keepScroll: true });
-    if (lowQuality) toast('⚠️ Проверка качества: ' + lowQuality + ' фото стоит переснять (тёмное или нечёткое)');
+    if (lowQuality) toast('Проверка качества: ' + lowQuality + ' фото стоит переснять (тёмное или нечёткое)');
   }
 
   /* ---------- Действия ---------- */
@@ -1380,7 +1403,7 @@
     save();
     state.runInspection = null;
     render();
-    toast('✅ Осмотр завершён. Заказ готов к отчёту.');
+    toast('Осмотр завершён. Заказ готов к отчёту.');
   }
 
   function createReport(orderId, approach, marketValue) {
@@ -1455,9 +1478,9 @@
         applyTheme();
         state.runInspection = null;
         render();
-        toast('✅ Данные импортированы');
+        toast('Данные импортированы');
       } catch (e) {
-        toast('⚠️ Не удалось прочитать файл: это не резервная копия «Оценим»');
+        toast('Не удалось прочитать файл: это не резервная копия «Оценим»');
       }
     };
     reader.readAsText(file);
@@ -1559,7 +1582,7 @@
     applyTheme();
     state.runInspection = null;
     render();
-    toast('✅ Демо-данные загружены');
+    toast('Демо-данные загружены');
   }
 
   /* ---------- Обработчики событий ---------- */
@@ -1575,7 +1598,7 @@
       const o = byId(db.orders, el.dataset.id);
       if (!o) return;
       o.status = 'done'; save(); closeSheet(); render();
-      toast('🎉 Заказ ' + o.num + ' завершён');
+      toast('Заказ ' + o.num + ' завершён');
     },
     'delete-order': async (el) => {
       const o = byId(db.orders, el.dataset.id);
@@ -1619,7 +1642,7 @@
         (pos) => {
           i.geo = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy || 0, ts: Date.now() };
           save(); render({ keepScroll: true });
-          toast('📍 Геопозиция зафиксирована');
+          toast('Геопозиция зафиксирована');
         },
         () => { el.disabled = false; toast('Не удалось получить геопозицию'); },
         { enableHighAccuracy: true, timeout: 12000 }
@@ -1656,7 +1679,7 @@
       r.signedAt = Date.now();
       r.signId = Array.from({ length: 4 }, () => Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, '0')).join('-');
       save(); openReportView(r.id); render({ keepScroll: true });
-      toast('🔏 Отчёт подписан УКЭП (демо)');
+      toast('Отчёт подписан УКЭП (демо)');
     },
     'send-report': (el) => {
       const r = byId(db.reports, el.dataset.id);
@@ -1666,7 +1689,7 @@
       r.sentTo = (o && o.bank) || 'Банк';
       if (o && o.status !== 'done') o.status = 'sent';
       save(); openReportView(r.id); render({ keepScroll: true });
-      toast('📨 Отчёт отправлен: ' + r.sentTo + ' (демо)');
+      toast('Отчёт отправлен: ' + r.sentTo + ' (демо)');
     },
     'print-report': (el) => { printReport(el.dataset.id); },
     'delete-report': async (el) => {
@@ -1697,7 +1720,7 @@
       const choice = await e.userChoice.catch(() => null);
       state.deferredPrompt = null;
       render();
-      if (choice && choice.outcome === 'accepted') toast('🎉 Приложение устанавливается…');
+      if (choice && choice.outcome === 'accepted') toast('Приложение устанавливается…');
     },
     'ios-help': () => { openIosHelp(); },
 
@@ -1772,7 +1795,7 @@
         save(); closeSheet();
         state.tab = 'orders'; state.ordersFilter = 'all';
         render();
-        toast('✅ Заказ ' + o.num + ' создан');
+        toast('Заказ ' + o.num + ' создан');
       }
     }
 
@@ -1784,7 +1807,7 @@
       if (r) {
         render();
         openReportView(r.id);
-        toast('✅ Отчёт ' + r.num + ' сформирован');
+        toast('Отчёт ' + r.num + ' сформирован');
       }
     }
 
@@ -1799,7 +1822,7 @@
         region: f.get('region')
       };
       save();
-      toast('✅ Профиль сохранён');
+      toast('Профиль сохранён');
       render({ keepScroll: true });
     }
   });
@@ -1876,7 +1899,7 @@
 
   window.addEventListener('appinstalled', () => {
     state.deferredPrompt = null;
-    toast('🎉 «Оценим» установлено на устройство');
+    toast('«Оценим» установлено на устройство');
     render({ keepScroll: true });
   });
 

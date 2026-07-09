@@ -52,6 +52,19 @@ html[data-theme="dark"] {
 
 * { box-sizing: border-box; }
 
+/* Единая система SVG-иконок (stroke, наследуют цвет текста) */
+.i {
+  width: 1.25em;
+  height: 1.25em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+  vertical-align: -0.22em;
+}
+
 html, body { height: 100%; }
 
 body {
@@ -156,7 +169,8 @@ button { font: inherit; color: inherit; }
   color: var(--text-2);
   cursor: pointer;
 }
-.tabbar__icon { font-size: 21px; line-height: 1; }
+.tabbar__icon { line-height: 1; display: flex; }
+.tabbar__icon .i { width: 22px; height: 22px; stroke-width: 1.9; }
 .tabbar__btn.is-active { color: var(--brand); font-weight: 700; }
 html[data-theme="dark"] .tabbar__btn.is-active { color: var(--brand-2); }
 
@@ -187,7 +201,8 @@ html[data-theme="dark"] .tabbar__btn.is-active { color: var(--brand-2); }
   color: var(--text-2);
   padding: 36px 16px;
 }
-.empty__icon { font-size: 44px; margin-bottom: 8px; }
+.empty__icon { margin-bottom: 10px; }
+.empty__icon .i { width: 40px; height: 40px; stroke-width: 1.5; opacity: .55; }
 
 /* Баннер установки */
 .banner {
@@ -238,7 +253,9 @@ html[data-theme="dark"] .tabbar__btn.is-active { color: var(--brand-2); }
   font-size: 14px;
 }
 .quick__btn:active { transform: scale(.98); }
-.quick__icon { font-size: 22px; }
+.quick__icon { display: flex; color: var(--brand); }
+.quick__icon .i { width: 22px; height: 22px; }
+html[data-theme="dark"] .quick__icon { color: var(--brand-2); }
 
 /* Чипы и бейджи */
 .chip {
@@ -285,8 +302,10 @@ html[data-theme="dark"] .tabbar__btn.is-active { color: var(--brand-2); }
   border-radius: 12px;
   background: var(--surface-2);
   display: flex; align-items: center; justify-content: center;
-  font-size: 22px;
+  color: var(--brand);
 }
+html[data-theme="dark"] .order-card__icon { color: var(--brand-2); }
+.order-card__icon .i { width: 22px; height: 22px; stroke-width: 1.8; }
 .order-card__body { flex: 1; min-width: 0; }
 .order-card__top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .order-card__num { font-size: 12.5px; color: var(--text-2); font-weight: 600; }
@@ -334,6 +353,8 @@ html[data-theme="dark"] .tabbar__btn.is-active { color: var(--brand-2); }
 }
 @media (min-width: 560px) { .fab { right: calc(50% - 260px + 16px); } }
 .fab:active { transform: scale(.94); }
+.fab .i { width: 26px; height: 26px; }
+.icon-btn .i { width: 20px; height: 20px; }
 
 /* ---------- Формы ---------- */
 
@@ -396,10 +417,11 @@ html[data-theme="dark"] .tabbar__btn.is-active { color: var(--brand-2); }
   border: 1px solid var(--line);
   background: var(--surface-2);
   border-radius: 9px;
-  font-size: 14px;
   cursor: pointer;
   color: var(--text-2);
+  display: inline-flex; align-items: center; justify-content: center;
 }
+.tri .i { width: 15px; height: 15px; stroke-width: 2.4; }
 .tri button.is-ok { background: var(--ok); border-color: var(--ok); color: #fff; }
 .tri button.is-defect { background: var(--bad); border-color: var(--bad); color: #fff; }
 .tri button.is-na { background: var(--text-2); border-color: var(--text-2); color: #fff; }
@@ -436,7 +458,8 @@ html[data-theme="dark"] .tabbar__btn.is-active { color: var(--brand-2); }
   cursor: pointer;
   border-style: dashed !important;
 }
-.photo--add span:first-child { font-size: 22px; }
+.photo--add .i { width: 22px; height: 22px; stroke-width: 1.8; }
+.photo__missing .i { width: 22px; height: 22px; }
 .photo__flag {
   position: absolute; left: 4px; bottom: 4px;
   padding: 2px 6px;
