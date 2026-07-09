@@ -1,0 +1,19 @@
+{
+  "name": "ocenim",
+  "version": "1.1.0",
+  "description": "«Оценим» (OcenIm) — PWA мобильного оценщика: заказы, осмотры с фотофиксацией, отчёты об оценке и калькулятор стоимости. Работает офлайн.",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/KVED13Nobis/gitpr1.git"
+  },
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "check": "node --check js/app.js && node --check sw.js && node -e \"JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8')); console.log('manifest OK')\"",
+    "test": "node tests/e2e.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}
