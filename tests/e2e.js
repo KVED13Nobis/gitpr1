@@ -14,7 +14,10 @@ try { pw = require('playwright'); } catch (e) { pw = require('playwright-core');
 const ROOT = path.resolve(__dirname, '..');
 const SHOTS = process.env.E2E_SHOTS || path.join(ROOT, 'test-results');
 const PORT = Number(process.env.E2E_PORT || 8080);
-const BASE = `http://localhost:${PORT}/`;
+// ?e2eLocalOnly=1 отключает облако (даже если в firebase-config.js уже вписан
+// боевой проект) — этот файл проверяет именно локальный офлайн-режим приложения;
+// облачные кабинеты покрыты отдельно в tests/e2e-cabinets.js на эмуляторах Firebase.
+const BASE = `http://localhost:${PORT}/?e2eLocalOnly=1`;
 
 let passed = 0;
 let failed = 0;

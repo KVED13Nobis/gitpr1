@@ -26,7 +26,10 @@ import { YANDEX_FUNCTION_URL, isYandexConfigured } from './yandex-config.js';
 
 const params = new URLSearchParams(location.search);
 const forceEmulators = params.get('e2eEmulators') === '1';
-const configured = isCloudConfigured || forceEmulators;
+// Позволяет тестам локального демо-режима (tests/e2e.js) проверять офлайн-режим
+// без облака, даже когда в firebase-config.js уже вписан боевой проект.
+const forceLocalOnly = params.get('e2eLocalOnly') === '1';
+const configured = !forceLocalOnly && (isCloudConfigured || forceEmulators);
 
 let auth = null;
 let db = null;
