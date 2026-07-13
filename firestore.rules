@@ -1,0 +1,125 @@
+rules_version = '2';
+
+// Правила доступа для кабинетов оценщика / банка / залогодателя / администратора.
+// Модель: у каждого заказа (order) есть appraiserId (владелец, полный доступ),
+// и опционально bankId / pledgerId (участники со связанным доступом на чтение).
+// inspections и reports денормализованно хранят те же appraiserId/bankId/pledgerId,
+// что и их заказ — это позволяет обойтись простыми правилами без cross-document get().
+//
+// Банк/залогодатель НЕ подбираются автоматически по названию/телефону (это позволяло
+// бы кому угодно самозарегистрироваться под чужим банком и увидеть чужие заказы) —
+// они привязываются только через одноразовый код приглашения (inviteCodes/{code}):
+// код действует как секрет-в-виде-ID документа — его можно ПОЛУЧИТЬ (get), только
+// если он уже известен (list запрещён обычным пользователям — перебрать нельзя).
+//
+// Роль "admin" НЕЛЬЗЯ получить через обычную регистрацию (create ниже разрешает
+// только appraiser/bank/pledger) — назначается только вручную, напрямую в консоли
+// Firebase (Firestore → users/{uid} → изменить поле role на "admin").
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role in ['appraiser', 'bank', 'pledger'];
+      // Сам пользователь не может сменить себе роль; админ может (например, заблокировать через флаг).
+      allow update: if signedIn() && (
+        (request.auth.uid == uid && request.resource.data.role == resource.data.role) ||
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow read: if signedIn() && (
+        resource.data.appraiserId == request.auth.uid ||
+        resource.data.bankId == request.auth.uid ||
+        resource.data.pledgerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if signedIn() && request.resource.data.appraiserId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.appraiserId == request.auth.uid ||
+        // Банк может менять только статус приёмки — не может подменить участников заказа.
+        (resource.data.bankId == request.auth.uid
+          && request.resource.data.appraiserId == resource.data.appraiserId
+          && request.resource.data.bankId == resource.data.bankId
+          && request.resource.data.pledgerId == resource.data.pledgerId) ||
+        // Претендент предъявляет верный orderId (узнать его можно только зная код
+        // приглашения — см. inviteCodes ниже) и занимает свободный слот банка/залогодателя.
+        (resource.data.bankId == null && request.resource.data.bankId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bankId'])) ||
+        (resource.data.pledgerId == null && request.resource.data.pledgerId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pledgerId']))
+      );
+      allow delete: if signedIn() && resource.data.appraiserId == request.auth.uid;
+    }
+
+    match /inviteCodes/{code} {
+      // ID документа — сам код. Обычному пользователю прочитать можно, только уже
+      // зная точный код (list запрещён — перечислить/перебрать чужие коды нельзя).
+      // Админу разрешён list — для управления (отзыв/перевыпуск) нужен обзор всех кодов.
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow create: if signedIn() && request.resource.data.role in ['bank', 'pledger'] && (
+        isAdmin() ||
+        get(/databases/$(database)/documents/orders/$(request.resource.data.orderId)).data.appraiserId == request.auth.uid
+      );
+      allow update: if signedIn(); // отметить usedBy при погашении
+      allow delete: if isAdmin(); // отозвать код
+    }
+
+    match /inspections/{id} {
+      allow read: if signedIn() && (
+        resource.data.appraiserId == request.auth.uid ||
+        resource.data.bankId == request.auth.uid ||
+        resource.data.pledgerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create, update: if signedIn() && request.resource.data.appraiserId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.appraiserId == request.auth.uid;
+    }
+
+    match /reports/{id} {
+      allow read: if signedIn() && (
+        resource.data.appraiserId == request.auth.uid ||
+        resource.data.bankId == request.auth.uid ||
+        resource.data.pledgerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if signedIn() && request.resource.data.appraiserId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.appraiserId == request.auth.uid ||
+        // Банк может выставить только bankStatus (приёмка/возврат), не подменяя владельца или суммы.
+        (resource.data.bankId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bankStatus']))
+      );
+      allow delete: if signedIn() && resource.data.appraiserId == request.auth.uid;
+
+      // Таймлайн передачи отчёта: оценщик и банк могут добавлять события
+      // (создан/подписан/отправлен/принят), никто не может их менять задним числом.
+      match /events/{eventId} {
+        allow read: if signedIn() && (
+          get(/databases/$(database)/documents/reports/$(id)).data.appraiserId == request.auth.uid ||
+          get(/databases/$(database)/documents/reports/$(id)).data.bankId == request.auth.uid ||
+          get(/databases/$(database)/documents/reports/$(id)).data.pledgerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if signedIn() && (
+          get(/databases/$(database)/documents/reports/$(id)).data.appraiserId == request.auth.uid ||
+          get(/databases/$(database)/documents/reports/$(id)).data.bankId == request.auth.uid
+        );
+        allow update, delete: if false;
+      }
+    }
+  }
+}

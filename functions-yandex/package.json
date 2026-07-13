@@ -1,0 +1,13 @@
+{
+  "name": "ocenim-photo-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serverless gateway (Yandex Cloud Function): выдаёт временные подписанные ссылки на Yandex Object Storage для фото осмотров «Оценим», проверяя Firebase-логин пользователя и его право на заказ через Firestore.",
+  "main": "index.js",
+  "dependencies": {
+    "aws4fetch": "^1.0.20",
+    "google-auth-library": "^9.14.1",
+    "jsonwebtoken": "^9.0.2",
+    "jwks-rsa": "^3.1.0"
+  }
+}

@@ -7,7 +7,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.3.0';
+  const APP_VERSION = '2.6.0';
 
   /* ---------- Справочники ---------- */
 
@@ -42,7 +42,10 @@
     info: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
     sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`,
     moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
-    monitor: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`
+    monitor: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
+    home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
+    building: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="1"/><line x1="9" y1="7" x2="9" y2="7.01"/><line x1="15" y1="7" x2="15" y2="7.01"/><line x1="9" y1="12" x2="9" y2="12.01"/><line x1="15" y1="12" x2="15" y2="12.01"/><line x1="9" y1="17" x2="15" y2="17"/></svg>`,
+    logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`
   };
 
   // SVG иконки для типов имущества
@@ -279,6 +282,38 @@
 
   const APPROACHES = ['Сравнительный', 'Затратный', 'Доходный'];
 
+  // Роли облачных кабинетов и их вкладки (используется только когда подключён Firebase)
+  const ROLE_LABELS = { appraiser: 'Оценщик', bank: 'Банк', pledger: 'Залогодатель', admin: 'Администратор' };
+  // Роли, доступные при самостоятельной регистрации. "admin" сюда не входит:
+  // получить её через обычную форму нельзя — назначается только вручную в консоли
+  // Firebase (Firestore → users/{uid} → role: "admin"), иначе кто угодно мог бы
+  // выдать себе доступ ко всем данным всех пользователей.
+  const SIGNUP_ROLES = ['appraiser', 'bank', 'pledger'];
+  const ROLE_TABS = {
+    appraiser: [
+      ['home', 'Главная', 'home'],
+      ['orders', 'Заказы', 'clipboard'],
+      ['inspect', 'Осмотры', 'camera'],
+      ['reports', 'Отчёты', 'document'],
+      ['more', 'Ещё', 'settings']
+    ],
+    bank: [
+      ['bankIncoming', 'Входящие', 'clipboard'],
+      ['bankReports', 'Отчёты', 'document'],
+      ['more', 'Ещё', 'settings']
+    ],
+    pledger: [
+      ['pledgerOrder', 'Мой объект', 'home'],
+      ['pledgerReport', 'Отчёт', 'document'],
+      ['more', 'Ещё', 'settings']
+    ],
+    admin: [
+      ['adminUsers', 'Пользователи', 'user'],
+      ['adminOrders', 'Все заказы', 'clipboard'],
+      ['more', 'Ещё', 'settings']
+    ]
+  };
+
   const REGIONS = [
     { id: 'msk',  label: 'Москва',            m2: 285000 },
     { id: 'spb',  label: 'Санкт-Петербург',   m2: 195000 },
@@ -340,7 +375,53 @@
 
   let db = load();
 
-  function save() {
+  // Отложенная выгрузка локальных данных в Firestore (только для роли "оценщик",
+  // когда облако настроено и есть активная сессия). Простая модель: перезаписываем
+  // (upsert) всё содержимое db.orders/inspections/reports — для личного/небольшого
+  // масштаба этого приложения дешевле, чем отслеживать точечные изменения.
+  const cloudSyncDebounced = debounce(() => {
+    if (!(state.session && state.session.role === 'appraiser' && window.Cloud && window.Cloud.configured)) return;
+    const uid = state.session.uid;
+    const orderMeta = new Map(); // orderId -> { bankId, pledgerId } — для денормализации на осмотры/отчёты
+    db.orders.forEach((o) => {
+      orderMeta.set(o.id, { bankId: o.bankId || null, pledgerId: o.pledgerId || null });
+      window.Cloud.pushOrder({ ...o, appraiserId: uid }).catch(() => {});
+    });
+    db.inspections.forEach((i) => {
+      const meta = orderMeta.get(i.orderId) || {};
+      window.Cloud.pushInspection({ ...i, appraiserId: uid, bankId: meta.bankId || null, pledgerId: meta.pledgerId || null }).catch(() => {});
+    });
+    db.reports.forEach((r) => {
+      const meta = orderMeta.get(r.orderId) || {};
+      window.Cloud.pushReport({ ...r, appraiserId: uid, bankId: meta.bankId || null, pledgerId: meta.pledgerId || null }).catch(() => {});
+    });
+  }, 400);
+
+  // Код приглашения для привязки банка/залогодателя к заказу: короткий, без похожих
+  // символов (0/O, 1/I) — банк/залогодатель вводят его при регистрации/входе,
+  // чтобы получить доступ именно к этому заказу (см. Cloud.redeemInviteCode).
+  function genInviteCode() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    return code;
+  }
+
+  // Создаёт коды приглашения для нового заказа и сохраняет их в облаке (если активно).
+  // Сам заказ выгружается СРАЗУ (не через debounced cloudSyncDebounced) — иначе банк
+  // мог бы попытаться погасить код раньше, чем документ заказа появится в Firestore.
+  async function createOrderInviteCodes(order) {
+    if (!(state.session && state.session.role === 'appraiser' && window.Cloud && window.Cloud.configured)) return;
+    try {
+      await window.Cloud.pushOrder({ ...order, appraiserId: state.session.uid });
+      await window.Cloud.createInviteCode(order.bankInviteCode, order.id, 'bank');
+      await window.Cloud.createInviteCode(order.pledgerInviteCode, order.id, 'pledger');
+    } catch (e) {
+      console.error('[OcenIm] Не удалось создать коды приглашения:', e);
+    }
+  }
+
+  function save(opts) {
     try {
       localStorage.setItem(DB_KEY, JSON.stringify(db));
       storageBroken = false;
@@ -350,6 +431,7 @@
         toast('Хранилище переполнено. Удалите лишние фото или экспортируйте данные.');
       }
     }
+    if (!(opts && opts.skipCloud)) cloudSyncDebounced();
   }
 
   /* ---------- Фотохранилище (IndexedDB) ----------
@@ -369,8 +451,12 @@
         resolve(null);
         return;
       }
-      const req = indexedDB.open(PHOTO_DB, 1);
-      req.onupgradeneeded = () => { req.result.createObjectStore('photos', { keyPath: 'id' }); };
+      const req = indexedDB.open(PHOTO_DB, 2);
+      req.onupgradeneeded = () => {
+        const dbConn = req.result;
+        if (!dbConn.objectStoreNames.contains('photos')) dbConn.createObjectStore('photos', { keyPath: 'id' });
+        if (!dbConn.objectStoreNames.contains('keys')) dbConn.createObjectStore('keys', { keyPath: 'id' });
+      };
       req.onsuccess = () => resolve(req.result);
       req.onerror = (e) => {
         console.error('[OcenIm] Ошибка открытия IndexedDB:', e.target.error);
@@ -380,6 +466,29 @@
         console.warn('[OcenIm] IndexedDB заблокирована другой вкладкой');
         resolve(null);
       };
+    });
+  }
+
+  function idbGetKeyRec(id) {
+    return new Promise((resolve) => {
+      if (!idb) { resolve(null); return; }
+      try {
+        const req = idb.transaction('keys').objectStore('keys').get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  function idbPutKeyRec(rec) {
+    return new Promise((resolve) => {
+      if (!idb) { resolve(false); return; }
+      try {
+        const tx = idb.transaction('keys', 'readwrite');
+        tx.objectStore('keys').put(rec);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) { resolve(false); }
     });
   }
 
@@ -572,7 +681,23 @@
     runInspection: null,   // id осмотра, открытого на весь экран
     deferredPrompt: null,
     calcType: 'flat',
-    swReady: false
+    swReady: false,
+    // Облачные кабинеты (Firebase) — активны только если js/firebase-config.js настроен
+    cloud: { configured: false, ready: false },
+    session: null,        // { uid, role, email, displayName, org, phone } после входа
+    authMode: 'signin',   // 'signin' | 'signup'
+    authRole: 'appraiser',
+    authError: '',
+    authBusy: false,
+    migrationOffered: false,
+    unsubscribers: [],    // активные onSnapshot-отписки текущей сессии
+    // Пока true — не показываем ни локальный контент, ни экран входа, чтобы не
+    // мигнуть локальными данными перед гейтом входа, пока cloud.js ещё грузится
+    bootstrapping: true,
+    devPanelOpen: false,
+    // Данные кабинета администратора (не сохраняются в localStorage — держим
+    // только в памяти на время сессии, это чужие данные всех пользователей)
+    adminUsers: [], adminOrders: [], adminReports: [], adminInviteCodes: []
   };
 
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
@@ -592,22 +717,73 @@
 
   /* ---------- Рендер ---------- */
 
+  function currentRole() {
+    return (state.session && state.session.role) || 'appraiser';
+  }
+
+  function tabbarHTML() {
+    const tabs = ROLE_TABS[currentRole()] || ROLE_TABS.appraiser;
+    return tabs.map(([id, label, iconName]) => `
+      <button class="tabbar__btn" data-action="nav" data-tab="${id}">
+        <span class="tabbar__icon">${icon(iconName)}</span>
+        <span>${label}</span>
+      </button>`).join('');
+  }
+
+  // Гейт входа показывается, когда облако настроено, готово, но сессии ещё нет
+  function showingAuthGate() {
+    return state.cloud.configured && state.cloud.ready && !state.session;
+  }
+
+  function viewLoading() {
+    return `<div class="auth-gate"><div class="auth-gate__brand">
+      <img class="auth-gate__logo" src="icons/logo-mark.png" alt="">
+    </div></div>`;
+  }
+
   function render(opts) {
     const keepScroll = opts && opts.keepScroll;
     const y = window.scrollY;
+    const view = $('#view');
+    const tabbarEl = $('.tabbar');
+    const appEl = $('#app');
+
+    if (state.bootstrapping) {
+      if (appEl) appEl.classList.add('is-auth-gate');
+      view.innerHTML = viewLoading();
+      return;
+    }
+
+    if (showingAuthGate()) {
+      if (appEl) appEl.classList.add('is-auth-gate');
+      view.innerHTML = viewAuthGate();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (appEl) appEl.classList.remove('is-auth-gate');
+
+    const tabs = ROLE_TABS[currentRole()] || ROLE_TABS.appraiser;
+    if (!tabs.some(([id]) => id === state.tab)) state.tab = tabs[0][0];
+    if (tabbarEl) tabbarEl.innerHTML = tabbarHTML();
 
     document.querySelectorAll('.tabbar__btn').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.tab === state.tab);
       b.setAttribute('aria-current', b.dataset.tab === state.tab ? 'page' : 'false');
     });
 
-    const view = $('#view');
     switch (state.tab) {
       case 'home':    view.innerHTML = viewHome(); break;
       case 'orders':  view.innerHTML = viewOrders(); break;
       case 'inspect': view.innerHTML = state.runInspection ? viewInspectionRun() : viewInspections(); break;
       case 'reports': view.innerHTML = viewReports(); break;
       case 'more':    view.innerHTML = viewMore(); break;
+      case 'bankIncoming':   view.innerHTML = viewBankIncoming(); break;
+      case 'bankReports':    view.innerHTML = viewBankReports(); break;
+      case 'pledgerOrder':   view.innerHTML = viewPledgerOrder(); break;
+      case 'pledgerReport':  view.innerHTML = viewPledgerReport(); break;
+      case 'adminUsers':     view.innerHTML = viewAdminUsers(); break;
+      case 'adminOrders':    view.innerHTML = viewAdminOrders(); break;
+      default:        view.innerHTML = viewHome();
     }
 
     if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -794,7 +970,7 @@
     const defects = i.items.filter((x) => x.val === 'defect').length;
     return `
       <div class="card card--tap order-card" data-action="open-inspection" data-id="${i.id}" role="button" tabindex="0">
-        <div class="order-card__icon">${t.icon}</div>
+        <div class="order-card__icon order-card__icon--${o.type}">${getTypeIcon(o.type)}</div>
         <div class="order-card__body">
           <div class="order-card__top">
             <span class="order-card__num">${esc(o.num)}</span>
@@ -848,7 +1024,7 @@
 
         <div class="card">
           <div class="order-card">
-            <div class="order-card__icon">${getTypeIcon(o.type)}</div>
+            <div class="order-card__icon order-card__icon--${o.type}">${getTypeIcon(o.type)}</div>
             <div class="order-card__body">
               <div class="order-card__num">${esc(o.num)} · ${t.label}</div>
               <div class="order-card__title">${esc(o.title)}</div>
@@ -967,25 +1143,57 @@
   function viewMore() {
     const p = db.profile;
     const theme = db.settings.theme || 'auto';
+    const session = state.session;
+    const role = currentRole();
+
+    const accountCard = session ? `
+      <div class="card">
+        <div class="h2" style="margin-top:0">${icon('user')} Аккаунт</div>
+        <div class="kv"><span>Роль</span><b>${esc(ROLE_LABELS[session.role] || session.role)}</b></div>
+        <div class="kv"><span>Email</span><b>${esc(session.email)}</b></div>
+        ${session.displayName ? `<div class="kv"><span>ФИО</span><b>${esc(session.displayName)}</b></div>` : ''}
+        ${session.org ? `<div class="kv"><span>${session.role === 'bank' ? 'Банк' : 'Организация'}</span><b>${esc(session.org)}</b></div>` : ''}
+        ${session.phone ? `<div class="kv"><span>Телефон</span><b>${esc(session.phone)}</b></div>` : ''}
+        <button class="btn btn--danger" style="margin-top:10px" data-action="logout">${icon('logout')} Выйти из аккаунта</button>
+      </div>` : '';
+
+    const profileCard = role === 'appraiser' ? `
+      <div class="card">
+        <div class="h2" style="margin-top:0">${icon('user')} Профиль оценщика</div>
+        <form data-form="profile">
+          <div class="field"><label>ФИО</label><input name="name" value="${esc(p.name)}" placeholder="Иванова Анна Сергеевна"></div>
+          <div class="field"><label>Организация</label><input name="org" value="${esc(p.org)}" placeholder="ООО «Оценим»"></div>
+          <div class="field-row">
+            <div class="field"><label>Членство в СРО</label><input name="sro" value="${esc(p.sro)}" placeholder="СРО «РОО» № 000-0000"></div>
+            <div class="field"><label>Телефон</label><input name="phone" value="${esc(p.phone)}" placeholder="+7 900 000-00-00"></div>
+          </div>
+          <div class="field"><label>Регион по умолчанию</label>
+            <select name="region">${REGIONS.map((r) => `<option value="${r.id}" ${p.region === r.id ? 'selected' : ''}>${r.label}</option>`).join('')}</select>
+          </div>
+          <button class="btn btn--primary" type="submit">Сохранить профиль</button>
+        </form>
+      </div>` : '';
+
+    const dataCard = role === 'appraiser' ? `
+      <div class="card">
+        <div class="h2" style="margin-top:0">${icon('database')} Данные</div>
+        <div class="small muted" style="margin-bottom:10px">${session ? 'Данные синхронизируются с облачным аккаунтом и кэшируются на устройстве для офлайн-доступа.' : 'Все данные хранятся только на вашем устройстве.'}</div>
+        <div class="stack">
+          <button class="btn" data-action="seed-demo">Загрузить демо-данные</button>
+          <div class="btnrow">
+            <button class="btn" data-action="export-data">${icon('download')} Экспорт</button>
+            <button class="btn" data-action="import-click">${icon('upload')} Импорт</button>
+          </div>
+          <input type="file" id="import-file" accept="application/json,.json" class="visually-hidden">
+          <button class="btn btn--danger" data-action="wipe-data">${icon('trash')} Очистить все данные</button>
+        </div>
+      </div>` : '';
+
     return `
       <div class="h1">Ещё</div>
       <div class="stack">
-
-        <div class="card">
-          <div class="h2" style="margin-top:0">${icon('user')} Профиль оценщика</div>
-          <form data-form="profile">
-            <div class="field"><label>ФИО</label><input name="name" value="${esc(p.name)}" placeholder="Иванова Анна Сергеевна"></div>
-            <div class="field"><label>Организация</label><input name="org" value="${esc(p.org)}" placeholder="ООО «Оценим»"></div>
-            <div class="field-row">
-              <div class="field"><label>Членство в СРО</label><input name="sro" value="${esc(p.sro)}" placeholder="СРО «РОО» № 000-0000"></div>
-              <div class="field"><label>Телефон</label><input name="phone" value="${esc(p.phone)}" placeholder="+7 900 000-00-00"></div>
-            </div>
-            <div class="field"><label>Регион по умолчанию</label>
-              <select name="region">${REGIONS.map((r) => `<option value="${r.id}" ${p.region === r.id ? 'selected' : ''}>${r.label}</option>`).join('')}</select>
-            </div>
-            <button class="btn btn--primary" type="submit">Сохранить профиль</button>
-          </form>
-        </div>
+        ${accountCard}
+        ${profileCard}
 
         <div class="card">
           <div class="h2" style="margin-top:0">${icon('sun')} Тема оформления</div>
@@ -1008,30 +1216,241 @@
           <div class="kv"><span>Соединение</span><b>${navigator.onLine ? 'онлайн' : 'офлайн'}</b></div>
         </div>
 
-        <div class="card">
-          <div class="h2" style="margin-top:0">${icon('database')} Данные</div>
-          <div class="small muted" style="margin-bottom:10px">Все данные хранятся только на вашем устройстве.</div>
-          <div class="stack">
-            <button class="btn" data-action="seed-demo">Загрузить демо-данные</button>
-            <div class="btnrow">
-              <button class="btn" data-action="export-data">${icon('download')} Экспорт</button>
-              <button class="btn" data-action="import-click">${icon('upload')} Импорт</button>
-            </div>
-            <input type="file" id="import-file" accept="application/json,.json" class="visually-hidden">
-            <button class="btn btn--danger" data-action="wipe-data">${icon('trash')} Очистить все данные</button>
-          </div>
-        </div>
+        ${dataCard}
 
         <div class="card">
           <div class="h2" style="margin-top:0">${icon('info')} О приложении</div>
           <div class="small muted">
             «Оценим» — рабочее место оценщика в телефоне: заказы на оценку, осмотры имущества
-            с чек-листами, фото и геометкой, отчёты с подписью и отправкой в банк, а также
-            экспресс-калькулятор стоимости. Вдохновлено сервисами «Мобильный Оценщик» (ocenka.mobi)
-            и «Комиссар Онлайн» (komissar-online.ru). Демо-версия: подпись УКЭП и отправка
-            в банк имитируются, расчёты калькулятора — ориентировочные.
+            с чек-листами под каждый тип объекта, фотофиксацией с автопроверкой качества снимков
+            и геометкой, отчёты об оценке с электронной подписью и передачей в банк, а также
+            экспресс-калькулятор стоимости для быстрой прикидки цены на месте. Данные хранятся
+            локально на устройстве${state.cloud.configured ? ' и синхронизируются с вашим облачным аккаунтом' : ''},
+            приложение работает без подключения к интернету.
           </div>
         </div>
+      </div>`;
+  }
+
+  /* ===== Экран входа (облачные кабинеты) ===== */
+
+  function viewAuthGate() {
+    const mode = state.authMode;
+    const role = state.authRole;
+    return `
+      <div class="auth-gate">
+        <div class="auth-gate__brand">
+          <img class="auth-gate__logo" src="icons/logo-mark.png" alt="">
+          <div class="auth-gate__title">ОценИм</div>
+          <div class="auth-gate__sub">Кабинеты оценщика, банка и залогодателя</div>
+        </div>
+        <div class="card auth-gate__card">
+          <div class="seg" style="margin-bottom:14px">
+            <button type="button" data-action="auth-mode" data-mode="signin" class="${mode === 'signin' ? 'is-active' : ''}">Вход</button>
+            <button type="button" data-action="auth-mode" data-mode="signup" class="${mode === 'signup' ? 'is-active' : ''}">Регистрация</button>
+          </div>
+          <form data-form="auth">
+            ${mode === 'signup' ? `
+              <div class="field"><label>Регистрируюсь как</label>
+                <div class="seg">
+                  ${SIGNUP_ROLES.map((id) =>
+                    `<button type="button" data-action="auth-role" data-role="${id}" class="${role === id ? 'is-active' : ''}">${esc(ROLE_LABELS[id])}</button>`).join('')}
+                </div>
+              </div>
+              <div class="field"><label>ФИО</label><input name="displayName" required placeholder="Иванова Анна Сергеевна"></div>
+              ${role === 'bank' ? `
+                <div class="field"><label>Банк</label>
+                  <select name="org">${BANKS.filter((b) => b !== 'Частный заказчик').map((b) => `<option>${b}</option>`).join('')}</select>
+                </div>` : ''}
+              ${role === 'pledger' ? `
+                <div class="field"><label>Телефон</label>
+                  <input name="phone" required inputmode="tel" placeholder="+7 900 000-00-00">
+                  <div class="hint">Тот же номер, что оценщик указал в заказе как ваш контакт</div>
+                </div>` : ''}
+              ${role === 'appraiser' ? `<div class="field"><label>Организация</label><input name="org" placeholder="ООО «Оценим»"></div>` : ''}
+            ` : ''}
+            <div class="field"><label>Email</label><input type="email" name="email" required placeholder="you@example.com" autocomplete="username"></div>
+            <div class="field"><label>Пароль</label><input type="password" name="password" required minlength="6" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}"></div>
+            ${state.authError ? `<div class="auth-gate__error">${esc(state.authError)}</div>` : ''}
+            <button class="btn btn--primary" type="submit" ${state.authBusy ? 'disabled' : ''}>
+              ${state.authBusy ? 'Подождите…' : (mode === 'signup' ? 'Зарегистрироваться' : 'Войти')}
+            </button>
+          </form>
+        </div>
+      </div>`;
+  }
+
+  /* ===== Кабинет банка ===== */
+
+  function viewBankIncoming() {
+    const orders = [...db.orders].sort((a, b) => b.createdAt - a.createdAt);
+    return `
+      <div class="h1">Входящие заказы</div>
+      <div class="stack">
+        <button class="btn" data-action="redeem-code">${icon('plus')} Ввести код приглашения</button>
+        ${orders.length ? orders.map(orderCard).join('') :
+          `<div class="card empty"><div class="empty__icon">${icon('clipboard')}</div><div>Пока нет заказов. Получите код приглашения от оценщика и введите его выше.</div></div>`}
+      </div>`;
+  }
+
+  function viewBankReports() {
+    const list = [...db.reports].sort((a, b) => b.createdAt - a.createdAt);
+    return `
+      <div class="h1">Отчёты об оценке</div>
+      <div class="stack">
+        ${list.length ? list.map((r) => {
+          const o = orderOf(r);
+          const accepted = r.bankStatus === 'accepted';
+          const returned = r.bankStatus === 'returned';
+          return `
+            <div class="card">
+              <div class="kv"><span>Объект</span><b>${esc(o ? o.title : '—')}</b></div>
+              <div class="kv"><span>Рыночная стоимость</span><b>${fmtMoney(r.marketValue)}</b></div>
+              <div class="kv"><span>Подпись</span><b>${r.signed ? icon('sign') + ' есть' : 'нет'}</b></div>
+              <div class="kv"><span>Статус приёмки</span><b>${accepted ? icon('checkCircle') + ' Принят' : returned ? 'Возвращён на доработку' : 'На рассмотрении'}</b></div>
+              ${!accepted && !returned ? `
+                <div class="btnrow" style="margin-top:10px">
+                  <button class="btn btn--primary" data-action="bank-accept" data-id="${r.id}">${icon('checkCircle')} Принять</button>
+                  <button class="btn btn--danger" data-action="bank-return" data-id="${r.id}">${icon('x')} На доработку</button>
+                </div>` : ''}
+            </div>`;
+        }).join('') :
+          `<div class="card empty"><div class="empty__icon">${icon('document')}</div><div>Отчётов пока не поступало.</div></div>`}
+      </div>`;
+  }
+
+  /* ===== Кабинет залогодателя ===== */
+
+  function viewPledgerOrder() {
+    const orders = [...db.orders].sort((a, b) => b.createdAt - a.createdAt);
+    if (!orders.length) {
+      return `
+        <div class="h1">Мой объект</div>
+        <div class="stack">
+          <button class="btn" data-action="redeem-code">${icon('plus')} Ввести код приглашения</button>
+          <div class="card empty"><div class="empty__icon">${icon('home')}</div><div>Получите код приглашения от оценщика и введите его выше.</div></div>
+        </div>`;
+    }
+    return `
+      <div class="h1">Мой объект</div>
+      <div class="stack">
+        <button class="btn" data-action="redeem-code">${icon('plus')} Ввести ещё один код приглашения</button>
+        ${orders.map((o) => {
+          const t = TYPES[o.type] || TYPES.flat;
+          const insp = inspOf(o);
+          const st = STATUS[o.status];
+          return `
+            <div class="card">
+              <div class="order-card" style="margin-bottom:10px">
+                <div class="order-card__icon order-card__icon--${o.type}">${getTypeIcon(o.type)}</div>
+                <div class="order-card__body">
+                  <div class="order-card__title" style="white-space:normal">${esc(o.title)}</div>
+                  <div class="order-card__sub" style="white-space:normal">${t.label} · ${esc(o.address) || 'адрес не указан'}</div>
+                </div>
+                <span class="badge badge--${st.badge}">${st.label}</span>
+              </div>
+              ${timelineHTML(o.status)}
+              ${insp ? `<div class="small muted" style="margin-top:10px">Осмотр: ${insp.finishedAt ? 'завершён ' + fmtDate(insp.finishedAt) : 'в процессе'} · фото ${insp.photos.length}</div>` : ''}
+            </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  function viewPledgerReport() {
+    const reports = [...db.reports].sort((a, b) => b.createdAt - a.createdAt);
+    return `
+      <div class="h1">Отчёт об оценке</div>
+      <div class="stack">
+        ${reports.length ? reports.map((r) => {
+          const o = orderOf(r);
+          return `
+            <div class="card">
+              <div class="kv"><span>Объект</span><b>${esc(o ? o.title : '—')}</b></div>
+              <div class="kv"><span>Рыночная стоимость</span><b>${fmtMoney(r.marketValue)}</b></div>
+              <div class="kv"><span>Составлен</span><b>${fmtDateTime(r.createdAt)}</b></div>
+              <div class="kv"><span>Статус</span><b>${r.signed ? icon('sign') + ' Подписан' : 'Готовится'}</b></div>
+            </div>`;
+        }).join('') : `<div class="card empty"><div class="empty__icon">${icon('document')}</div><div>Отчёт ещё не готов.</div></div>`}
+      </div>`;
+  }
+
+  function openRedeemSheet() {
+    openSheet('Код приглашения', `
+      <div class="small muted" style="margin-bottom:12px">Введите код, который вам передал оценщик — он даёт доступ именно к вашему заказу.</div>
+      <form data-form="redeem">
+        <div class="field"><label>Код приглашения</label>
+          <input name="code" required maxlength="6" style="text-transform:uppercase;letter-spacing:2px;font-weight:700" placeholder="ABC123" autocomplete="off">
+        </div>
+        <button class="btn btn--primary" type="submit">Подтвердить</button>
+      </form>`);
+  }
+
+  /* ===== Кабинет администратора ===== */
+
+  function viewAdminUsers() {
+    const users = [...(state.adminUsers || [])].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return `
+      <div class="h1">Пользователи</div>
+      <div class="stack">
+        ${users.length ? users.map((u) => `
+          <div class="card">
+            <div class="kv"><span>Email</span><b>${esc(u.email)}</b></div>
+            <div class="kv"><span>Роль</span><b>${esc(ROLE_LABELS[u.role] || u.role)}</b></div>
+            ${u.displayName ? `<div class="kv"><span>ФИО</span><b>${esc(u.displayName)}</b></div>` : ''}
+            ${u.org ? `<div class="kv"><span>${u.role === 'bank' ? 'Банк' : 'Организация'}</span><b>${esc(u.org)}</b></div>` : ''}
+            ${u.phone ? `<div class="kv"><span>Телефон</span><b>${esc(u.phone)}</b></div>` : ''}
+            <div class="kv"><span>Статус</span><b>${u.blocked ? 'Заблокирован' : icon('checkCircle') + ' Активен'}</b></div>
+            ${u.role !== 'admin' ? `
+              <div class="btnrow" style="margin-top:10px">
+                ${u.blocked
+                  ? `<button class="btn" data-action="admin-unblock-user" data-id="${u.id}">Разблокировать</button>`
+                  : `<button class="btn btn--danger" data-action="admin-block-user" data-id="${u.id}">Заблокировать</button>`}
+                <button class="btn btn--danger" data-action="admin-delete-user" data-id="${u.id}">${icon('trash')} Удалить</button>
+              </div>` : ''}
+          </div>`).join('') : `<div class="card empty"><div class="empty__icon">${icon('user')}</div><div>Пользователей пока нет.</div></div>`}
+      </div>`;
+  }
+
+  function viewAdminOrders() {
+    const orders = [...(state.adminOrders || [])].sort((a, b) => b.createdAt - a.createdAt);
+    const usersById = {};
+    (state.adminUsers || []).forEach((u) => { usersById[u.id] = u; });
+    const codesByOrder = {};
+    (state.adminInviteCodes || []).forEach((c) => { (codesByOrder[c.orderId] = codesByOrder[c.orderId] || []).push(c); });
+
+    return `
+      <div class="h1">Все заказы</div>
+      <div class="stack">
+        ${orders.length ? orders.map((o) => {
+          const t = TYPES[o.type] || TYPES.flat;
+          const st = STATUS[o.status] || STATUS.new;
+          const codes = codesByOrder[o.id] || [];
+          const appraiser = usersById[o.appraiserId];
+          const bank = o.bankId ? usersById[o.bankId] : null;
+          const pledger = o.pledgerId ? usersById[o.pledgerId] : null;
+          return `
+            <div class="card">
+              <div class="order-card" style="margin-bottom:10px">
+                <div class="order-card__icon order-card__icon--${o.type}">${getTypeIcon(o.type)}</div>
+                <div class="order-card__body">
+                  <div class="order-card__title" style="white-space:normal">${esc(o.title)}</div>
+                  <div class="order-card__sub" style="white-space:normal">${t.label} · ${esc(o.num)}</div>
+                </div>
+                <span class="badge badge--${st.badge}">${st.label}</span>
+              </div>
+              <div class="kv"><span>Оценщик</span><b>${esc(appraiser ? appraiser.email : o.appraiserId || '—')}</b></div>
+              <div class="kv"><span>Банк</span><b>${bank ? esc(bank.email) : (o.bank ? esc(o.bank) + ' (не привязан)' : '—')}</b></div>
+              <div class="kv"><span>Залогодатель</span><b>${pledger ? esc(pledger.email) : 'не привязан'}</b></div>
+              ${codes.filter((c) => !c.usedBy).map((c) => `
+                <div class="kv"><span>Код (${c.role === 'bank' ? 'банк' : 'залогодатель'})</span><b>${esc(c.id)}</b></div>
+              `).join('')}
+              <div class="btnrow" style="margin-top:10px">
+                ${!o.bankId ? `<button class="btn" data-action="admin-reissue-code" data-order-id="${o.id}" data-role="bank">Новый код банку</button>` : ''}
+                ${!o.pledgerId ? `<button class="btn" data-action="admin-reissue-code" data-order-id="${o.id}" data-role="pledger">Новый код залогодателю</button>` : ''}
+                ${codes.filter((c) => !c.usedBy).map((c) => `<button class="btn btn--danger" data-action="admin-revoke-code" data-code="${c.id}">Отозвать ${esc(c.id)}</button>`).join('')}
+              </div>
+            </div>`;
+        }).join('') : `<div class="card empty"><div class="empty__icon">${icon('clipboard')}</div><div>Заказов пока нет.</div></div>`}
       </div>`;
   }
 
@@ -1054,7 +1473,28 @@
     if (afterOpen) afterOpen(overlay);
   }
 
-  function closeSheet() { $('#sheet-root').innerHTML = ''; }
+  function closeSheet() { $('#sheet-root').innerHTML = ''; state.devPanelOpen = false; }
+
+  // Скрытая панель разработчика — долгое нажатие на логотип в шапке.
+  function openDevPanel() {
+    state.devPanelOpen = true;
+    const sess = state.session;
+    const env = !state.cloud.configured
+      ? 'Локально (облако не настроено)'
+      : (new URLSearchParams(location.search).get('e2eEmulators') === '1' ? 'Эмулятор (dev)' : 'Прод (Firebase)');
+    openSheet('Панель разработчика', `
+      <div class="kv"><span>Версия приложения</span><b>${esc(APP_VERSION)}</b></div>
+      <div class="kv"><span>Окружение</span><b>${esc(env)}</b></div>
+      <div class="kv"><span>Облако настроено</span><b>${state.cloud.configured ? 'Да' : 'Нет'}</b></div>
+      <div class="kv"><span>Сессия</span><b>${sess ? esc(sess.email) + ' · ' + esc(ROLE_LABELS[sess.role] || sess.role) : 'нет'}</b></div>
+      <div class="kv"><span>Соединение</span><b>${navigator.onLine ? 'онлайн' : 'офлайн'}</b></div>
+      <div class="kv"><span>Service Worker</span><b>${state.swReady ? 'активен' : 'не готов'}</b></div>
+      <div class="small muted" style="margin-top:10px">Скрытая панель — долгое нажатие на логотип открывает и закрывает её.</div>`);
+  }
+
+  function toggleDevPanel() {
+    if (state.devPanelOpen) { closeSheet(); } else { openDevPanel(); }
+  }
 
   function confirmAsk(message, yesLabel) {
     return new Promise((resolve) => {
@@ -1092,7 +1532,7 @@
 
     let html = `<div class="type-fields-section" style="margin: 16px 0; padding: 14px; background: var(--surface-2); border-radius: 14px; border: 1px solid var(--line);">
       <div class="type-fields-header" style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
-        <span style="font-size: 24px;">${t.icon}</span>
+        <span class="type-fields-icon" style="background:${t.gradient}">${getTypeIcon(typeId)}</span>
         <span style="font-weight: 700; color: var(--text);">Характеристики ${t.label.toLowerCase()}</span>
       </div>
       <div class="type-fields-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">`;
@@ -1255,7 +1695,7 @@
 
     openSheet(o.num, `
       <div class="order-card" style="margin-bottom:12px">
-        <div class="order-card__icon">${getTypeIcon(o.type)}</div>
+        <div class="order-card__icon order-card__icon--${o.type}">${getTypeIcon(o.type)}</div>
         <div class="order-card__body">
           <div class="order-card__title" style="white-space:normal">${esc(o.title)}</div>
           <div class="order-card__sub" style="white-space:normal">${t.label}</div>
@@ -1274,6 +1714,14 @@
         <div class="kv"><span>Создан</span><b>${fmtDateTime(o.createdAt)}</b></div>
         ${o.comment ? `<div class="kv"><span>Комментарий</span><b style="text-align:right">${esc(o.comment)}</b></div>` : ''}
       </div>
+
+      ${state.session && state.session.role === 'appraiser' && (o.bankInviteCode || o.pledgerInviteCode) ? `
+      <div class="card" style="box-shadow:none">
+        <div class="h2" style="margin-top:0">${icon('user')} Коды приглашения</div>
+        <div class="small muted" style="margin-bottom:8px">Передайте эти коды представителю банка и владельцу объекта — введя код при регистрации/входе, они получат доступ к этому заказу в своём кабинете.</div>
+        <div class="kv"><span>Для банка</span><b>${!o.bankId ? esc(o.bankInviteCode) : icon('checkCircle') + ' уже привязан'}</b></div>
+        <div class="kv"><span>Для залогодателя</span><b>${!o.pledgerId ? esc(o.pledgerInviteCode) : icon('checkCircle') + ' уже привязан'}</b></div>
+      </div>` : ''}
 
       <div class="list-divider">Связанные материалы</div>
       <div class="stack">
@@ -1375,18 +1823,49 @@
         <div class="kv"><span>Рыночная стоимость</span><b>${fmtMoney(r.marketValue)}</b></div>
         <div class="kv"><span>Ликвидационная</span><b>${fmtMoney(r.liqValue)}</b></div>
         <div class="kv"><span>Составлен</span><b>${fmtDateTime(r.createdAt)}</b></div>
-        <div class="kv"><span>Подпись (УКЭП)</span><b>${r.signed ? icon('sign') + ' подписан ' + fmtDateTime(r.signedAt) : 'нет'}</b></div>
+        <div class="kv"><span>Электронная подпись</span><b>${r.signed ? icon('sign') + ' ' + esc(r.signId) + ' · ' + fmtDateTime(r.signedAt) : 'нет'}</b></div>
         <div class="kv"><span>Отправка</span><b>${r.sentAt ? icon('send') + ' ' + esc(r.sentTo) + ', ' + fmtDateTime(r.sentAt) : 'не отправлен'}</b></div>
       </div>
+      ${r.signed ? `<div class="small muted" style="margin-top:8px">Проверяемая ЭП устройства (ECDSA P-256): подтверждает, что документ не менялся с момента подписания. Не является квалифицированной подписью по 63-ФЗ.</div>` : ''}
       <div class="stack" style="margin-top:12px">
         <button class="btn" data-action="print-report" data-id="${r.id}">${icon('print')} Печать / сохранить в PDF</button>
-        ${!r.signed ? `<button class="btn btn--primary" data-action="sign-report" data-id="${r.id}">${icon('sign')} Подписать УКЭП (демо)</button>` : ''}
-        ${r.signed && !r.sentAt ? `<button class="btn btn--primary" data-action="send-report" data-id="${r.id}">${icon('send')} Отправить в «${esc(o ? o.bank : 'банк')}» (демо)</button>` : ''}
+        ${!r.signed ? `<button class="btn btn--primary" data-action="sign-report" data-id="${r.id}">${icon('sign')} Подписать отчёт</button>` : ''}
+        ${r.signed ? `<button class="btn" data-action="verify-report" data-id="${r.id}">${icon('checkCircle')} Проверить подпись</button>` : ''}
+        ${r.signed && !r.sentAt ? `<button class="btn btn--primary" data-action="send-report" data-id="${r.id}">${icon('send')} Отправить в «${esc(o ? o.bank : 'банк')}»</button>` : ''}
         <button class="btn btn--danger" data-action="delete-report" data-id="${r.id}">${icon('trash')} Удалить отчёт</button>
       </div>`);
   }
 
   /* ===== Калькулятор ===== */
+
+  // Дополнительные коэффициенты экспресс-модели (по типам имущества)
+  const ROOMS_FACTOR = [
+    { value: '1.12', label: 'Студия' },
+    { value: '1.06', label: '1 комната' },
+    { value: '1',    label: '2 комнаты', selected: true },
+    { value: '0.96', label: '3 комнаты' },
+    { value: '0.93', label: '4 комнаты' },
+    { value: '0.9',  label: '5 и более' }
+  ];
+  const LOCATION_FACTOR = [
+    { value: '1.25', label: 'Центр / близко к центру' },
+    { value: '1',     label: 'Срединная зона', selected: true },
+    { value: '0.85',  label: 'Окраина / спальный район' }
+  ];
+  const HOUSE_LOCATION_FACTOR = [
+    { value: '1.2',  label: 'В черте города' },
+    { value: '1',     label: 'Пригород, до 15 км', selected: true },
+    { value: '0.82',  label: 'Удалённый район / более 15 км' }
+  ];
+  const CAR_REGION_FACTOR = [
+    { value: '1.07', label: 'Москва / Санкт-Петербург' },
+    { value: '1',     label: 'Регион-миллионник', selected: true },
+    { value: '0.94',  label: 'Другой регион' }
+  ];
+
+  function optsHTML(list) {
+    return list.map((o) => `<option value="${o.value}" ${o.selected ? 'selected' : ''}>${o.label}</option>`).join('');
+  }
 
   function calcFields() {
     const regOpts = REGIONS.map((r) =>
@@ -1396,7 +1875,10 @@
       return `
         <div class="field"><label>Регион</label><select name="region">${regOpts}</select></div>
         <div class="field-row">
+          <div class="field"><label>Комнат</label><select name="rooms">${optsHTML(ROOMS_FACTOR)}</select></div>
           <div class="field"><label>Площадь, м²</label><input type="number" name="area" required min="8" max="500" step="0.1" value="54" inputmode="decimal"></div>
+        </div>
+        <div class="field-row">
           <div class="field"><label>Год постройки</label>
             <select name="year">
               <option value="1.06">2015 и новее</option>
@@ -1405,19 +1887,23 @@
               <option value="0.88">до 1970</option>
             </select>
           </div>
-        </div>
-        <div class="field-row">
           <div class="field"><label>Этаж</label>
             <select name="floor"><option value="1" selected>Средний</option><option value="0.95">Первый</option><option value="0.97">Последний</option></select>
           </div>
-          <div class="field"><label>Состояние</label>
-            <select name="condition">
-              <option value="1.08">Отличное (евроремонт)</option>
-              <option value="1" selected>Хорошее</option>
-              <option value="0.92">Среднее</option>
-              <option value="0.8">Требует ремонта</option>
-            </select>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Расположение в городе</label><select name="location">${optsHTML(LOCATION_FACTOR)}</select></div>
+          <div class="field"><label>Балкон / лоджия</label>
+            <select name="balcony"><option value="1.03" selected>Есть</option><option value="0.98">Нет</option></select>
           </div>
+        </div>
+        <div class="field"><label>Состояние</label>
+          <select name="condition">
+            <option value="1.08">Отличное (евроремонт)</option>
+            <option value="1" selected>Хорошее</option>
+            <option value="0.92">Среднее</option>
+            <option value="0.8">Требует ремонта</option>
+          </select>
         </div>`;
     }
     if (state.calcType === 'house') {
@@ -1444,6 +1930,19 @@
               <option value="0.75">Требует ремонта</option>
             </select>
           </div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Расположение</label><select name="location">${optsHTML(HOUSE_LOCATION_FACTOR)}</select></div>
+          <div class="field"><label>Коммуникации</label>
+            <select name="utilities">
+              <option value="1.08" selected>Газ, вода, электричество</option>
+              <option value="1">Частично подключены</option>
+              <option value="0.88">Не подключены</option>
+            </select>
+          </div>
+        </div>
+        <div class="field"><label>Хозпостройки (баня, гараж и т.п.)</label>
+          <select name="outbuildings"><option value="1.04" selected>Есть</option><option value="1">Нет</option></select>
         </div>`;
     }
     // car
@@ -1455,13 +1954,16 @@
         <div class="field"><label>Возраст, лет</label><input type="number" name="age" required min="0" max="40" value="4" inputmode="numeric"></div>
         <div class="field"><label>Пробег, км</label><input type="number" name="mileage" required min="0" max="1000000" step="1000" value="60000" inputmode="numeric"></div>
       </div>
-      <div class="field"><label>Состояние</label>
-        <select name="condition">
-          <option value="1.05">Отличное</option>
-          <option value="1" selected>Хорошее</option>
-          <option value="0.9">Среднее</option>
-          <option value="0.75">Плохое / после ДТП</option>
-        </select>
+      <div class="field-row">
+        <div class="field"><label>Регион продажи</label><select name="carRegion">${optsHTML(CAR_REGION_FACTOR)}</select></div>
+        <div class="field"><label>Состояние</label>
+          <select name="condition">
+            <option value="1.05">Отличное</option>
+            <option value="1" selected>Хорошее</option>
+            <option value="0.9">Среднее</option>
+            <option value="0.75">Плохое / после ДТП</option>
+          </select>
+        </div>
       </div>`;
   }
 
@@ -1476,39 +1978,90 @@
         <button class="btn btn--primary" type="submit">Рассчитать</button>
       </form>
       <div id="calc-out" style="margin-top:14px"></div>
-      <div class="small muted" style="margin-top:12px">Расчёт ориентировочный (демо-методика по укрупнённым показателям) и не заменяет отчёт об оценке.</div>`);
+      <div class="small muted" style="margin-top:12px">Модель по открытым укрупнённым показателям рынка (не сводка реальных объявлений в реальном времени). Итоговую стоимость для отчёта об оценке определяет оценщик по результатам осмотра и сравнительного анализа.</div>`);
+  }
+
+  // Человекочитаемая подпись выбранной опции select — для прозрачной раскладки расчёта
+  function selectedLabel(form, name) {
+    const el = form.querySelector(`[name="${name}"]`);
+    if (!el) return '';
+    if (el.tagName === 'SELECT') {
+      const opt = el.options[el.selectedIndex];
+      return opt ? opt.textContent : '';
+    }
+    return el.value;
+  }
+
+  function breakdownHTML(rows) {
+    return `<div class="calc-breakdown">${rows.map(([label, mult]) =>
+      `<div class="kv"><span>${esc(label)}</span><b>× ${mult.toFixed(2)}</b></div>`).join('')}</div>`;
   }
 
   function runCalc(form) {
     const f = new FormData(form);
     let value = 0;
     let details = '';
+    let breakdown = [];
 
     if (state.calcType === 'flat') {
       const reg = REGIONS.find((r) => r.id === f.get('region')) || REGIONS[0];
       const area = parseFloat(f.get('area')) || 0;
-      value = reg.m2 * area * parseFloat(f.get('year')) * parseFloat(f.get('floor')) * parseFloat(f.get('condition'));
+      const rooms = parseFloat(f.get('rooms')) || 1;
+      const year = parseFloat(f.get('year')) || 1;
+      const floor = parseFloat(f.get('floor')) || 1;
+      const location = parseFloat(f.get('location')) || 1;
+      const balcony = parseFloat(f.get('balcony')) || 1;
+      const condition = parseFloat(f.get('condition')) || 1;
+      value = reg.m2 * area * rooms * year * floor * location * balcony * condition;
       details = `${reg.label} · ${area} м² · базовая цена ${fmtMoney(reg.m2)}/м²`;
+      breakdown = [
+        [`Комнат: ${selectedLabel(form, 'rooms')}`, rooms],
+        [`Год постройки: ${selectedLabel(form, 'year')}`, year],
+        [`Этаж: ${selectedLabel(form, 'floor')}`, floor],
+        [`Расположение: ${selectedLabel(form, 'location')}`, location],
+        [`Балкон/лоджия: ${selectedLabel(form, 'balcony')}`, balcony],
+        [`Состояние: ${selectedLabel(form, 'condition')}`, condition]
+      ];
     } else if (state.calcType === 'house') {
       const reg = REGIONS.find((r) => r.id === f.get('region')) || REGIONS[0];
       const area = parseFloat(f.get('area')) || 0;
       const land = parseFloat(f.get('land')) || 0;
-      const house = reg.m2 * 0.55 * area * parseFloat(f.get('material')) * parseFloat(f.get('condition'));
-      const landV = land * reg.m2 * 2.2;
+      const material = parseFloat(f.get('material')) || 1;
+      const condition = parseFloat(f.get('condition')) || 1;
+      const location = parseFloat(f.get('location')) || 1;
+      const utilities = parseFloat(f.get('utilities')) || 1;
+      const outbuildings = parseFloat(f.get('outbuildings')) || 1;
+      const house = reg.m2 * 0.55 * area * material * condition * location * utilities * outbuildings;
+      const landV = land * reg.m2 * 2.2 * location;
       value = house + landV;
       details = `Дом: ${fmtMoney(house)} · Участок (${land} сот.): ${fmtMoney(landV)}`;
+      breakdown = [
+        [`Материал стен: ${selectedLabel(form, 'material')}`, material],
+        [`Состояние: ${selectedLabel(form, 'condition')}`, condition],
+        [`Расположение: ${selectedLabel(form, 'location')}`, location],
+        [`Коммуникации: ${selectedLabel(form, 'utilities')}`, utilities],
+        [`Хозпостройки: ${selectedLabel(form, 'outbuildings')}`, outbuildings]
+      ];
     } else {
       const base = parseFloat(f.get('class')) || 0;
       const age = Math.max(0, parseInt(f.get('age'), 10) || 0);
       const mileage = Math.max(0, parseInt(f.get('mileage'), 10) || 0);
+      const carRegion = parseFloat(f.get('carRegion')) || 1;
+      const condition = parseFloat(f.get('condition')) || 1;
       let v = base;
       for (let y = 1; y <= age; y++) v *= (y <= 3 ? 0.89 : 0.93);
       v = Math.max(v, base * 0.12);
       const norm = age * 15000;
       const over = Math.max(0, mileage - norm);
       const mk = Math.max(0.75, 1 - 0.03 * (over / 15000));
-      value = v * mk * parseFloat(f.get('condition'));
+      value = v * mk * carRegion * condition;
       details = `Новый аналог: ${fmtMoney(base)} · возраст ${age} г. · пробег ${mileage.toLocaleString('ru-RU')} км`;
+      breakdown = [
+        [`Возрастной износ (${age} лет)`, v / base],
+        [`Пробег: ${mileage.toLocaleString('ru-RU')} км (норма ${norm.toLocaleString('ru-RU')})`, mk],
+        [`Регион продажи: ${selectedLabel(form, 'carRegion')}`, carRegion],
+        [`Состояние: ${selectedLabel(form, 'condition')}`, condition]
+      ];
     }
 
     value = Math.round(value / 1000) * 1000;
@@ -1518,11 +2071,13 @@
 
     $('#calc-out').innerHTML = `
       <div class="calc-result">
-        <div class="small muted">Рыночная стоимость (ориентир)</div>
+        <div class="small muted">Рыночная стоимость (модельная оценка)</div>
         <div class="calc-result__value">${fmtMoney(value)}</div>
         <div class="calc-result__range">Диапазон: ${fmtMoney(lo)} — ${fmtMoney(hi)}<br>Ликвидационная (85 %): ${fmtMoney(liq)}</div>
         <div class="small" style="margin-top:8px">${details}</div>
-      </div>`;
+      </div>
+      <div class="list-divider">Как считали</div>
+      ${breakdownHTML(breakdown)}`;
   }
 
   /* ===== Инструкция установки (iOS и др.) ===== */
@@ -1548,6 +2103,94 @@
         </div>
         <div class="small muted">После установки приложение открывается в полноэкранном режиме и работает даже без интернета.</div>
       </div>`);
+  }
+
+  /* ---------- Электронная подпись отчёта (Web Crypto, ECDSA P-256) ----------
+     Настоящая криптографическая подпись содержимого отчёта, создаваемая и
+     проверяемая локально на устройстве через SubtleCrypto. Это не квалифицированная
+     электронная подпись по 63-ФЗ (для неё нужен аккредитованный удостоверяющий
+     центр — внешняя инфраструктура, которой нет и не может быть в офлайн-PWA),
+     но реальная, проверяемая ЭП: подделать подпись или незаметно изменить
+     подписанные поля отчёта без приватного ключа устройства невозможно. */
+
+  const cryptoSupported = !!(window.crypto && window.crypto.subtle);
+  let signingKeyPairPromise = null;
+
+  function bufToBase64(buf) {
+    let bin = '';
+    new Uint8Array(buf).forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin);
+  }
+
+  function base64ToBuf(b64) {
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr.buffer;
+  }
+
+  function bufToHex(buf) {
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Получить (или один раз создать и сохранить в IndexedDB) пару ключей устройства
+  async function getSigningKeyPair() {
+    if (!cryptoSupported) return null;
+    if (!signingKeyPairPromise) {
+      signingKeyPairPromise = (async () => {
+        const rec = await idbGetKeyRec('device-signing-key');
+        if (rec && rec.privateKey && rec.publicKey) return { privateKey: rec.privateKey, publicKey: rec.publicKey };
+        const pair = await crypto.subtle.generateKey(
+          { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']
+        );
+        await idbPutKeyRec({ id: 'device-signing-key', privateKey: pair.privateKey, publicKey: pair.publicKey });
+        return pair;
+      })();
+    }
+    return signingKeyPairPromise;
+  }
+
+  // Стабильная (детерминированная) сериализация подписываемых полей отчёта —
+  // при проверке пересобирается из ТЕКУЩИХ данных отчёта: если после подписания
+  // кто-то изменит стоимость или другие поля, проверка подписи перестанет проходить.
+  function reportSignaturePayload(r) {
+    return JSON.stringify({
+      id: r.id, num: r.num, orderId: r.orderId, approach: r.approach,
+      marketValue: r.marketValue, liqValue: r.liqValue,
+      signerName: r.signerName || '', signerOrg: r.signerOrg || '',
+      signedAt: r.signedAt
+    });
+  }
+
+  async function signReport(r, profile) {
+    if (!cryptoSupported) return false;
+    const pair = await getSigningKeyPair();
+    if (!pair) return false;
+    r.signerName = profile.name || '';
+    r.signerOrg = profile.org || '';
+    r.signedAt = Date.now();
+    const spki = await crypto.subtle.exportKey('spki', pair.publicKey);
+    const data = new TextEncoder().encode(reportSignaturePayload(r));
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, data);
+    const thumb = await crypto.subtle.digest('SHA-256', spki);
+    r.signPublicKey = bufToBase64(spki);
+    r.signature = bufToBase64(sig);
+    r.signId = bufToHex(thumb).slice(0, 16).toUpperCase().match(/.{1,4}/g).join('-');
+    r.signed = true;
+    return true;
+  }
+
+  async function verifyReportSignature(r) {
+    if (!cryptoSupported || !r.signed || !r.signature || !r.signPublicKey) return false;
+    try {
+      const pub = await crypto.subtle.importKey(
+        'spki', base64ToBuf(r.signPublicKey), { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']
+      );
+      const data = new TextEncoder().encode(reportSignaturePayload(r));
+      return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, base64ToBuf(r.signature), data);
+    } catch (e) {
+      return false;
+    }
   }
 
   /* ---------- Печатная форма отчёта ---------- */
@@ -1619,12 +2262,13 @@
           <div>Дата: ${fmtDate(r.createdAt)}</div>
         </div>
 
-        ${r.signed ? `<div class="print-stamp">${icon('sign')} ДОКУМЕНТ ПОДПИСАН УСИЛЕННОЙ КВАЛИФИЦИРОВАННОЙ ЭЛЕКТРОННОЙ ПОДПИСЬЮ (ДЕМО)<br>
-          Сертификат: ${esc(r.signId)} · Владелец: ${esc(p.name) || '—'} · ${fmtDateTime(r.signedAt)}</div>` : ''}
-        ${r.sentAt ? `<div class="print-stamp">${icon('send')} Передан получателю «${esc(r.sentTo)}» ${fmtDateTime(r.sentAt)} (демо)</div>` : ''}
+        ${r.signed ? `<div class="print-stamp">${icon('sign')} ДОКУМЕНТ ПОДПИСАН ЭЛЕКТРОННОЙ ПОДПИСЬЮ УСТРОЙСТВА (ECDSA P-256)<br>
+          Отпечаток ключа: ${esc(r.signId)} · Подписал: ${esc(r.signerName) || '—'} · ${fmtDateTime(r.signedAt)}</div>` : ''}
+        ${r.sentAt ? `<div class="print-stamp">${icon('send')} Передан получателю «${esc(r.sentTo)}» ${fmtDateTime(r.sentAt)}</div>` : ''}
 
-        <div class="print-disclaimer">Документ сформирован в учебном демо-приложении «Оценим» и не является отчётом об оценке
-        в смысле Федерального закона № 135-ФЗ «Об оценочной деятельности в Российской Федерации».</div>
+        <div class="print-disclaimer">Документ сформирован в приложении «Оценим» и не является отчётом об оценке
+        в смысле Федерального закона № 135-ФЗ «Об оценочной деятельности в Российской Федерации». Электронная подпись —
+        проверяемая ЭП устройства, не является квалифицированной электронной подписью по 63-ФЗ.</div>
       </div>`;
 
     window.print();
@@ -1689,6 +2333,9 @@
         photoCache.set(photo.id, data);
         i.photos.push(photo);
         addedCount++;
+        if (state.session && state.session.role === 'appraiser' && window.Cloud && window.Cloud.configured) {
+          window.Cloud.uploadPhoto(i.orderId, photo.id, data).catch(() => {});
+        }
       } catch (e) {
         toast('Не удалось обработать фото');
       }
@@ -1759,8 +2406,13 @@
       signed: false,
       signedAt: null,
       signId: null,
+      signature: null,
+      signPublicKey: null,
+      signerName: null,
+      signerOrg: null,
       sentAt: null,
-      sentTo: null
+      sentTo: null,
+      bankStatus: null
     };
     db.reports.push(r);
     o.reportId = r.id;
@@ -2063,14 +2715,23 @@
     'pick-report-order': () => { openReportPicker(); },
     'new-report': (el) => { openReportForm(el.dataset.id); },
     'open-report': (el) => { openReportView(el.dataset.id); },
-    'sign-report': (el) => {
+    'sign-report': async (el) => {
       const r = byId(db.reports, el.dataset.id);
       if (!r) return;
-      r.signed = true;
-      r.signedAt = Date.now();
-      r.signId = Array.from({ length: 4 }, () => Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, '0')).join('-');
+      if (!cryptoSupported) {
+        toast(' Браузер не поддерживает электронную подпись (Web Crypto API)');
+        return;
+      }
+      const ok = await signReport(r, db.profile);
+      if (!ok) { toast(' Не удалось создать подпись'); return; }
       save(); openReportView(r.id); render({ keepScroll: true });
-      toast(' Отчёт подписан УКЭП (демо)');
+      toast(' Отчёт подписан электронной подписью устройства');
+    },
+    'verify-report': async (el) => {
+      const r = byId(db.reports, el.dataset.id);
+      if (!r) return;
+      const ok = await verifyReportSignature(r);
+      toast(ok ? ' Подпись действительна: документ не изменялся с момента подписания' : ' Подпись НЕ подтверждена — документ мог быть изменён');
     },
     'send-report': (el) => {
       const r = byId(db.reports, el.dataset.id);
@@ -2080,9 +2741,68 @@
       r.sentTo = (o && o.bank) || 'Банк';
       if (o && o.status !== 'done') o.status = 'sent';
       save(); openReportView(r.id); render({ keepScroll: true });
-      toast(' Отчёт отправлен: ' + r.sentTo + ' (демо)');
+      toast(' Отчёт отправлен: ' + r.sentTo);
     },
     'print-report': (el) => { printReport(el.dataset.id); },
+
+    'bank-accept': async (el) => {
+      const r = byId(db.reports, el.dataset.id);
+      if (!r) return;
+      r.bankStatus = 'accepted';
+      save({ skipCloud: true });
+      render({ keepScroll: true });
+      if (window.Cloud && window.Cloud.configured) {
+        await window.Cloud.pushReport({ id: r.id, bankStatus: 'accepted' }).catch(() => {});
+        await window.Cloud.pushReportEvent(r.id, 'accepted').catch(() => {});
+      }
+      toast('Отчёт принят');
+    },
+    'bank-return': async (el) => {
+      const r = byId(db.reports, el.dataset.id);
+      if (!r) return;
+      r.bankStatus = 'returned';
+      save({ skipCloud: true });
+      render({ keepScroll: true });
+      if (window.Cloud && window.Cloud.configured) {
+        await window.Cloud.pushReport({ id: r.id, bankStatus: 'returned' }).catch(() => {});
+        await window.Cloud.pushReportEvent(r.id, 'returned').catch(() => {});
+      }
+      toast('Отчёт возвращён оценщику на доработку');
+    },
+
+    'auth-mode': (el) => { state.authMode = el.dataset.mode; state.authError = ''; render(); },
+    'auth-role': (el) => { state.authRole = el.dataset.role; render(); },
+    'logout': async () => {
+      if (window.Cloud) await window.Cloud.signOutUser();
+    },
+    'redeem-code': () => { openRedeemSheet(); },
+
+    'admin-block-user': async (el) => {
+      const ok = await confirmAsk('Заблокировать этого пользователя? Он не сможет войти в приложение.', 'Заблокировать');
+      if (!ok) return;
+      await window.Cloud.setUserBlocked(el.dataset.id, true).catch(() => {});
+      toast('Пользователь заблокирован');
+    },
+    'admin-unblock-user': async (el) => {
+      await window.Cloud.setUserBlocked(el.dataset.id, false).catch(() => {});
+      toast('Пользователь разблокирован');
+    },
+    'admin-delete-user': async (el) => {
+      const ok = await confirmAsk('Удалить профиль этого пользователя без возможности восстановления?', 'Удалить');
+      if (!ok) return;
+      await window.Cloud.deleteUserDoc(el.dataset.id).catch(() => {});
+      toast('Профиль пользователя удалён');
+    },
+    'admin-revoke-code': async (el) => {
+      await window.Cloud.revokeInviteCode(el.dataset.code).catch(() => {});
+      toast('Код приглашения отозван');
+    },
+    'admin-reissue-code': async (el) => {
+      const code = genInviteCode();
+      await window.Cloud.createInviteCode(code, el.dataset.orderId, el.dataset.role).catch(() => {});
+      toast('Новый код: ' + code);
+    },
+
     'delete-report': async (el) => {
       const r = byId(db.reports, el.dataset.id);
       if (!r) return;
@@ -2157,7 +2877,7 @@
     if (fn) fn(el, e);
   });
 
-  document.addEventListener('submit', (e) => {
+  document.addEventListener('submit', async (e) => {
     const form = e.target.closest('form[data-form]');
     if (!form) return;
     e.preventDefault();
@@ -2195,10 +2915,13 @@
       } else {
         const o = Object.assign({
           id: uid(), num: nextNum('order'), status: 'new',
-          createdAt: Date.now(), inspectionId: null, reportId: null
+          createdAt: Date.now(), inspectionId: null, reportId: null,
+          bankId: null, pledgerId: null,
+          bankInviteCode: genInviteCode(), pledgerInviteCode: genInviteCode()
         }, fields);
         db.orders.push(o);
         save(); closeSheet();
+        createOrderInviteCodes(o);
         state.tab = 'orders'; state.ordersFilter = 'all';
         render();
         toast(' Заказ ' + o.num + ' создан');
@@ -2233,6 +2956,44 @@
       save();
       toast(' Профиль сохранён');
       render({ keepScroll: true });
+    }
+
+    if (kind === 'auth') {
+      const email = String(f.get('email') || '').trim();
+      const password = String(f.get('password') || '');
+      state.authError = '';
+      state.authBusy = true;
+      render({ keepScroll: true });
+      try {
+        if (state.authMode === 'signup') {
+          await window.Cloud.signUp({
+            email, password, role: state.authRole,
+            displayName: String(f.get('displayName') || '').trim(),
+            org: String(f.get('org') || '').trim(),
+            phone: String(f.get('phone') || '').trim()
+          });
+        } else {
+          await window.Cloud.signIn({ email, password });
+        }
+        // Дальше сессию установит слушатель onAuthChange() и вызовет render()
+      } catch (err) {
+        state.authError = authErrorMessage(err);
+        state.authBusy = false;
+        render({ keepScroll: true });
+      }
+    }
+
+    if (kind === 'redeem') {
+      const code = String(f.get('code') || '').trim().toUpperCase();
+      if (!code || !state.session || !window.Cloud) return;
+      try {
+        await window.Cloud.redeemInviteCode(code, state.session.uid);
+        closeSheet();
+        toast(' Код принят — заказ появится в списке');
+      } catch (err) {
+        const msg = err && err.message === 'code-used' ? 'Этот код уже использован' : 'Код не найден — проверьте, что ввели верно';
+        toast(' ' + msg);
+      }
     }
   });
 
@@ -2309,6 +3070,16 @@
 
   window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
 
+  // Долгое нажатие на логотип — скрытая панель разработчика (открыть/закрыть)
+  let logoPressTimer = null;
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('.app-logo')) return;
+    logoPressTimer = setTimeout(() => { logoPressTimer = null; toggleDevPanel(); }, 650);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((evt) => {
+    document.addEventListener(evt, () => { if (logoPressTimer) { clearTimeout(logoPressTimer); logoPressTimer = null; } });
+  });
+
   /* ---------- PWA: установка и service worker ---------- */
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -2339,6 +3110,121 @@
       });
     }).catch(() => {});
   }
+
+  /* ---------- Облако: аккаунты и синхронизация кабинетов ---------- */
+
+  function authErrorMessage(e) {
+    const code = (e && e.code) || '';
+    const map = {
+      'auth/email-already-in-use': 'Этот email уже зарегистрирован.',
+      'auth/invalid-email': 'Некорректный email.',
+      'auth/weak-password': 'Пароль слишком простой (минимум 6 символов).',
+      'auth/user-not-found': 'Пользователь не найден.',
+      'auth/wrong-password': 'Неверный пароль.',
+      'auth/invalid-credential': 'Неверный email или пароль.',
+      'auth/too-many-requests': 'Слишком много попыток. Попробуйте позже.'
+    };
+    return map[code] || 'Не удалось выполнить вход. Попробуйте ещё раз.';
+  }
+
+  function stopCloudSync() {
+    state.unsubscribers.forEach((fn) => { try { fn(); } catch (e) {} });
+    state.unsubscribers = [];
+  }
+
+  async function fetchMissingPhotoUrls() {
+    for (const insp of db.inspections) {
+      for (const p of (insp.photos || [])) {
+        if (!photoCache.has(p.id)) {
+          const url = await window.Cloud.getPhotoUrl(insp.orderId, p.id);
+          if (url) { photoCache.set(p.id, url); render({ keepScroll: true }); }
+        }
+      }
+    }
+  }
+
+  async function offerLocalMigration() {
+    if (state.migrationOffered) return;
+    state.migrationOffered = true;
+    if (!db.orders.length) return;
+    const ok = await confirmAsk(
+      `На этом устройстве уже есть ${db.orders.length} локальных заказов (из офлайн-режима). Перенести их в облачный аккаунт?`,
+      'Перенести'
+    );
+    if (!ok) return;
+    const uid = state.session.uid;
+    for (const o of db.orders) await window.Cloud.pushOrder({ ...o, appraiserId: uid }).catch(() => {});
+    for (const insp of db.inspections) await window.Cloud.pushInspection({ ...insp, appraiserId: uid }).catch(() => {});
+    for (const r of db.reports) await window.Cloud.pushReport({ ...r, appraiserId: uid }).catch(() => {});
+    toast('Локальные данные перенесены в облачный аккаунт');
+  }
+
+  function startCloudSync() {
+    stopCloudSync();
+    const role = state.session.role;
+
+    if (role === 'admin') {
+      state.unsubscribers.push(window.Cloud.subscribeAllUsers((list) => { state.adminUsers = list; render({ keepScroll: true }); }));
+      state.unsubscribers.push(window.Cloud.subscribeAllOrders((list) => { state.adminOrders = list; render({ keepScroll: true }); }));
+      state.unsubscribers.push(window.Cloud.subscribeAllReports((list) => { state.adminReports = list; render({ keepScroll: true }); }));
+      state.unsubscribers.push(window.Cloud.subscribeAllInviteCodes((list) => { state.adminInviteCodes = list; render({ keepScroll: true }); }));
+      return;
+    }
+
+    state.unsubscribers.push(window.Cloud.subscribeOrders(state.session, (list) => {
+      db.orders = list;
+      // Не skipCloud: если у оценщика заказ только что забрал банк/залогодатель
+      // (bankId/pledgerId сменились с null), нужно перевыгрузить осмотры/отчёты
+      // этого заказа, чтобы их денормализованные bankId/pledgerId тоже обновились
+      // и документы стали видны новому участнику (см. cloudSyncDebounced).
+      save(role === 'appraiser' ? undefined : { skipCloud: true });
+      render({ keepScroll: true });
+    }));
+    state.unsubscribers.push(window.Cloud.subscribeInspections(state.session, (list) => {
+      db.inspections = list;
+      save({ skipCloud: true });
+      if (role !== 'appraiser') fetchMissingPhotoUrls();
+      render({ keepScroll: true });
+    }));
+    state.unsubscribers.push(window.Cloud.subscribeReports(state.session, (list) => {
+      db.reports = list;
+      save({ skipCloud: true });
+      render({ keepScroll: true });
+    }));
+    if (role === 'appraiser') offerLocalMigration();
+  }
+
+  document.addEventListener('cloud-ready', (e) => {
+    state.cloud.configured = e.detail.configured;
+    state.cloud.ready = true;
+    if (!state.cloud.configured) { state.bootstrapping = false; render(); return; }
+    window.Cloud.onAuthChange((profile) => {
+      state.bootstrapping = false;
+      if (profile && profile.blocked) {
+        window.Cloud.signOutUser();
+        toast(' Этот аккаунт заблокирован администратором');
+        return;
+      }
+      if (profile) {
+        state.session = profile;
+        const tabs = ROLE_TABS[profile.role] || ROLE_TABS.appraiser;
+        if (!tabs.some(([id]) => id === state.tab)) state.tab = tabs[0][0];
+        startCloudSync();
+      } else {
+        stopCloudSync();
+        state.session = null;
+        db = defaults();
+      }
+      render();
+    });
+  });
+
+  // Подстраховка: если js/cloud.js вообще не загрузился (например, самый первый
+  // визит офлайн, до того как service worker закэшировал модуль) — не держать
+  // экран загрузки вечно, работаем локально.
+  setTimeout(() => {
+    if (state.bootstrapping) { state.bootstrapping = false; render(); }
+  }, 3000);
 
   /* ---------- Запуск ---------- */
 

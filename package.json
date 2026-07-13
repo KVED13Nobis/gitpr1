@@ -11,9 +11,12 @@
   "scripts": {
     "start": "python3 -m http.server 8080",
     "check": "node --check js/app.js && node --check sw.js && node -e \"JSON.parse(require('fs').readFileSync('manifest.webmanifest','utf8')); console.log('manifest OK')\"",
-    "test": "node tests/e2e.js"
+    "test": "node tests/e2e.js",
+    "emulators": "firebase emulators:start --project demo-ocenim",
+    "test:cabinets": "node tests/e2e-cabinets.js"
   },
   "devDependencies": {
+    "firebase-tools": "^15.23.0",
     "playwright": "^1.49.0"
   }
 }

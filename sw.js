@@ -3,15 +3,19 @@
    статика — кэш с фоновым обновлением. Все данные пользователя живут в
    localStorage, поэтому приложение полностью работает офлайн. */
 
-const CACHE = 'ocenim-v2.3.0';
+const CACHE = 'ocenim-v2.6.0';
 
 const ASSETS = [
   './',
   './index.html',
   './css/styles.css',
   './js/app.js',
+  './js/cloud.js',
+  './js/firebase-config.js',
+  './js/yandex-config.js',
   './manifest.webmanifest',
   './icons/favicon.svg',
+  './icons/logo-mark.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',

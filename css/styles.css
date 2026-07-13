@@ -168,6 +168,7 @@ a { color: var(--brand); text-decoration: none; }
   width: 34px;
   height: 34px;
   flex: none;
+  object-fit: contain;
 }
 
 .app-header__titles { line-height: 1.15; }
@@ -699,6 +700,26 @@ a { color: var(--brand); text-decoration: none; }
   transition: all 0.15s ease;
 }
 
+.field select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 38px;
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 11px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235C7A8A' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+}
+html[data-theme="dark"] .field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238BA0AD' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .field select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238BA0AD' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  }
+}
+.field select::-ms-expand { display: none; }
+
 .field textarea { min-height: 70px; resize: vertical; }
 
 .field input:focus,
@@ -750,6 +771,18 @@ a { color: var(--brand); text-decoration: none; }
 
 .type-card__icon { width: 26px; height: 26px; }
 .type-card__icon svg { width: 100%; height: 100%; }
+
+.type-fields-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 8px;
+  flex: none;
+}
+.type-fields-icon svg { width: 100%; height: 100%; }
 
 .type-card__label {
   font-size: 10px;
@@ -1182,3 +1215,39 @@ a { color: var(--brand); text-decoration: none; }
 }
 
 .stack > * + * { margin-top: 10px; }
+
+/* ---------- Экран входа (облачные кабинеты) ---------- */
+
+#app.is-auth-gate .tabbar,
+#app.is-auth-gate .app-header__aside { display: none; }
+
+.auth-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 4px 16px;
+}
+
+.auth-gate__brand { text-align: center; margin-bottom: 20px; }
+.auth-gate__logo { width: 56px; height: 56px; object-fit: contain; }
+.auth-gate__title {
+  margin-top: 8px;
+  font-weight: 700;
+  font-size: 20px;
+  background: var(--grad-main);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.auth-gate__sub { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+
+.auth-gate__card { width: 100%; max-width: 360px; }
+
+.auth-gate__error {
+  font-size: 12px;
+  color: var(--bad);
+  background: var(--bad-bg);
+  border-radius: var(--radius-xs);
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
